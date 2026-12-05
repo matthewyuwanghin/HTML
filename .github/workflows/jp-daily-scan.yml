@@ -2,8 +2,10 @@ name: Daily JP Stock Pattern Scan
 
 on:
   schedule:
-    # GitHub cron uses UTC. 11:00 HKT (UTC+8) = 03:00 UTC
-    - cron: '0 3 * * *'
+    # GitHub cron uses UTC. 11:07 HKT (UTC+8) = 03:07 UTC
+    # NOTE: deliberately NOT on the hour (:00) — GitHub drops scheduled
+    # jobs at the top of the hour due to high global load.
+    - cron: '7 3 * * *'
   # Allow manual trigger from the Actions tab (useful for testing)
   workflow_dispatch:
 
@@ -30,7 +32,9 @@ jobs:
 
       - name: Run Japan pattern scan
         env:
+          # The workflow itself handles git commit/push, so the script skips its own push
           GIT_ENABLED: 'false'
+          # Write the HTML report directly into the repo workspace
           SCAN_OUTPUT_DIR: ${{ github.workspace }}
           TZ: Asia/Hong_Kong
         run: python "JPStock Scan Pattern Website.py"
@@ -43,6 +47,8 @@ jobs:
             echo "::error::japan_pattern_scan_report.html was not generated"
             exit 1
           fi
+          # The script writes japan_pattern_scan_report.html;
+          # publish it under the established name pattern_scan_report_1.html
           cp japan_pattern_scan_report.html pattern_scan_report_1.html
           git add pattern_scan_report_1.html
           if git diff --staged --quiet; then
