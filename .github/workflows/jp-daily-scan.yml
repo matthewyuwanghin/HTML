@@ -1,0 +1,53 @@
+name: Daily JP Stock Pattern Scan
+
+on:
+  schedule:
+    # GitHub cron uses UTC. 11:00 HKT (UTC+8) = 03:00 UTC
+    - cron: '0 3 * * *'
+  # Allow manual trigger from the Actions tab (useful for testing)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Japan pattern scan
+        env:
+          GIT_ENABLED: 'false'
+          SCAN_OUTPUT_DIR: ${{ github.workspace }}
+          TZ: Asia/Hong_Kong
+        run: python "JPStock Scan Pattern Website.py"
+
+      - name: Commit and push updated report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -f japan_pattern_scan_report.html ]; then
+            echo "::error::japan_pattern_scan_report.html was not generated"
+            exit 1
+          fi
+          cp japan_pattern_scan_report.html pattern_scan_report_1.html
+          git add pattern_scan_report_1.html
+          if git diff --staged --quiet; then
+            echo "Report unchanged — nothing to commit."
+          else
+            git commit -m "Auto-update Japan stock pattern scan report - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M:%S') HKT"
+            git push
+          fi
