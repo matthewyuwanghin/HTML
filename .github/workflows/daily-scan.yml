@@ -2,8 +2,10 @@ name: Daily US Stock Pattern Scan
 
 on:
   schedule:
-    # GitHub cron uses UTC. 23:00 HKT (UTC+8) = 15:00 UTC
-    - cron: '0 15 * * *'
+    # GitHub cron uses UTC. 23:07 HKT (UTC+8) = 15:07 UTC
+    # NOTE: deliberately NOT on the hour (:00) — GitHub drops scheduled
+    # jobs at the top of the hour due to high global load.
+    - cron: '7 15 * * *'
   # Allow manual trigger from the Actions tab (useful for testing)
   workflow_dispatch:
 
