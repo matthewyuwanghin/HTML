@@ -37,7 +37,22 @@ jobs:
           # Write the HTML report directly into the repo workspace
           SCAN_OUTPUT_DIR: ${{ github.workspace }}
           TZ: Asia/Hong_Kong
-        run: python "USStock Scan Pattern Website.py"
+        run: |
+          # Rapid retry: up to 3 attempts, 60s apart (handles transient network/API errors)
+          for attempt in 1 2 3; do
+            echo "========== Scan attempt $attempt of 3 =========="
+            if python "USStock Scan Pattern Website.py"; then
+              echo "✅ Scan succeeded on attempt $attempt"
+              exit 0
+            fi
+            echo "⚠️ Attempt $attempt failed"
+            if [ "$attempt" -lt 3 ]; then
+              echo "Retrying in 60 seconds..."
+              sleep 60
+            fi
+          done
+          echo "::error::Scan failed after 3 attempts"
+          exit 1
 
       - name: Commit and push updated report
         run: |
