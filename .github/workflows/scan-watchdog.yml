@@ -1,0 +1,174 @@
+name: Scan Watchdog
+
+# ============================================================
+# Safety net for the daily scans.
+#
+# Expected schedule:  US scan 23:07 HKT, JP scan 11:07 HKT
+# This watchdog checks 18 and 38 minutes later:
+#   - if the scan ran (or is running) successfully → does nothing
+#   - if it was dropped / failed / never started → re-triggers it
+#
+# Cron times are deliberately off the hour (:25 / :45) to avoid
+# the same GitHub top-of-hour load drops we are guarding against.
+# ============================================================
+
+on:
+  schedule:
+    # US checks — 23:25 & 23:45 HKT (15:25 / 15:45 UTC)
+    - cron: '25 15 * * *'
+    - cron: '45 15 * * *'
+    # JP checks — 11:25 & 11:45 HKT (03:25 / 03:45 UTC)
+    - cron: '25 3 * * *'
+    - cron: '45 3 * * *'
+  # Manual trigger for testing
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which scan to check'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - us
+          - jp
+      dry_run:
+        description: 'Dry run — only report, do NOT trigger anything'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  actions: write
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check and catch up missing scans
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          INPUT_TARGET: ${{ github.event.inputs.target }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -uo pipefail
+
+          # ---------- decide which scan(s) to check ----------
+          TARGET="${INPUT_TARGET:-}"
+          if [ -z "$TARGET" ]; then
+            case "${SCHEDULE_CRON:-}" in
+              "25 15 * * *"|"45 15 * * *") TARGET="us" ;;
+              "25 3 * * *"|"45 3 * * *")   TARGET="jp" ;;
+              *) TARGET="both" ;;
+            esac
+          fi
+          echo "Watchdog target : $TARGET"
+          echo "Trigger         : ${SCHEDULE_CRON:-manual}"
+          echo "Dry run         : ${DRY_RUN:-false}"
+          echo "Repo            : $GITHUB_REPOSITORY"
+          echo ""
+
+          # ---------- helpers ----------
+          # window start = today 15:00 UTC (23:00 HKT) for US,
+          #                today 03:00 UTC (11:00 HKT) for JP
+          US_WINDOW=$(date -u -d "$(date -u +%F) 15:00:00" +%s)
+          JP_WINDOW=$(date -u -d "$(date -u +%F) 03:00:00" +%s)
+
+          # build auth args only when a token exists (public repos can be read anonymously)
+          auth_args=()
+          if [ -n "${GH_TOKEN:-}" ]; then
+            auth_args=(-H "Authorization: Bearer $GH_TOKEN")
+          fi
+
+          check_state() {  # $1 = workflow file, $2 = window epoch
+            curl -sS --max-time 30 \
+              "${auth_args[@]}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?per_page=30" \
+            | jq -r --argjson ws "$2" '
+                if (.workflow_runs | type) != "array" then "api_error"
+                else
+                  [.workflow_runs[] | select((.created_at | fromdateiso8601) >= $ws)] as $w
+                  | if ($w | length) == 0 then "missing"
+                    elif ([$w[] | select(.status != "completed")] | length) > 0 then "running"
+                    elif ([$w[] | select(.conclusion == "success")] | length) > 0 then "success"
+                    else "failed"
+                    end
+                end'
+          }
+
+          dispatch() {     # $1 = workflow file → prints HTTP code
+            curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$1/dispatches" \
+              -d '{"ref":"main"}'
+          }
+
+          run_check() {    # $1 = workflow file, $2 = label, $3 = window epoch
+            local wf="$1" label="$2" ws="$3"
+            echo "── $label ($wf)"
+            echo "   looking for runs since $(date -u -d "@$ws" '+%F %H:%M UTC')"
+
+            local state
+            state=$(check_state "$wf" "$ws")
+            state="${state:-unknown}"
+            echo "   state: $state"
+
+            case "$state" in
+              success|running)
+                echo "   ✅ OK — no action needed"
+                return 0
+                ;;
+              missing|failed)
+                if [ "${DRY_RUN:-false}" = "true" ]; then
+                  if [ "$state" = "missing" ]; then
+                    echo "   🧪 DRY-RUN — would TRIGGER (no run found today)"
+                  else
+                    echo "   🧪 DRY-RUN — would RETRY (last run failed)"
+                  fi
+                  return 0
+                fi
+                local code
+                code=$(dispatch "$wf")
+                if [ "$code" = "204" ]; then
+                  echo "   🚀 Catch-up run dispatched! (HTTP 204)"
+                  return 0
+                else
+                  echo "   ❌ Dispatch FAILED (HTTP $code)"
+                  return 1
+                fi
+                ;;
+              *)
+                echo "   ⚠️ Could not determine state (API error?)"
+                return 1
+                ;;
+            esac
+          }
+
+          # ---------- main ----------
+          RC=0
+          case "$TARGET" in
+            us) run_check "daily-scan.yml"    "US stock scan" "$US_WINDOW" || RC=1 ;;
+            jp) run_check "jp-daily-scan.yml" "JP stock scan" "$JP_WINDOW" || RC=1 ;;
+            both)
+              run_check "daily-scan.yml"    "US stock scan" "$US_WINDOW" || RC=1
+              run_check "jp-daily-scan.yml" "JP stock scan" "$JP_WINDOW" || RC=1
+              ;;
+            *)
+              echo "::error::Unknown target '$TARGET'"
+              exit 1
+              ;;
+          esac
+
+          echo ""
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::Watchdog could not verify/trigger one or more scans — check repo Actions permissions."
+          else
+            echo "Watchdog finished."
+          fi
+          exit $RC
