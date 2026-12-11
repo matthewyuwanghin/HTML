@@ -231,6 +231,27 @@ font-variant-numeric:tabular-nums}
 .fl-ok{background:rgba(34,197,94,.14);color:#86efac;box-shadow:0 0 0 1px rgba(34,197,94,.26) inset}
 .fvcard.warn{border-left:3px solid #f59e0b}
 .fvcard.danger{border-left:3px solid #ef4444}
+/* ===== 形態清單（可摺疊）===== */
+.patl{margin:8px 0 0;padding:0}
+.patl-hd{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;
+font-size:10px;font-weight:800;color:var(--faint);letter-spacing:.03em;
+padding:4px 2px;transition:color .13s}
+.patl-hd:hover{color:var(--text)}
+.patl-arw{display:inline-block;transition:transform .15s;font-size:8px}
+.patl.open .patl-arw{transform:rotate(90deg)}
+.patl-body{display:none;flex-wrap:wrap;gap:4px;margin:5px 0 0}
+.patl.open .patl-body{display:flex}
+.ptag{font-size:9.5px;font-weight:700;padding:2.5px 7px;border-radius:5px;
+background:rgba(91,141,239,.13);color:#9fc2ff;border:1px solid rgba(91,141,239,.25);
+white-space:nowrap}
+.ptag.g-chart{background:rgba(168,85,247,.14);color:#d8b4fe;border-color:rgba(168,85,247,.3)}
+.ptag.g-breakout{background:rgba(34,197,94,.13);color:#86efac;border-color:rgba(34,197,94,.28)}
+.ptag.g-volume{background:rgba(20,184,166,.13);color:#5eead4;border-color:rgba(20,184,166,.28)}
+.ptag.g-momentum{background:rgba(245,158,11,.13);color:#fcd34d;border-color:rgba(245,158,11,.28)}
+.ptag.g-trend{background:rgba(56,189,248,.13);color:#7dd3fc;border-color:rgba(56,189,248,.28)}
+.ptag.g-ma{background:rgba(148,163,184,.13);color:#cbd5e1;border-color:rgba(148,163,184,.28)}
+.ptag.g-volatility{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.26)}
+.ptag.g-candle{background:rgba(236,72,153,.12);color:#f9a8d4;border-color:rgba(236,72,153,.26)}
 </style>
 </head>
 <body>
@@ -250,7 +271,8 @@ font-variant-numeric:tabular-nums}
   <div class="stats" id="stats"></div>
   <div class="card">
     <div class="filters">
-      <button class="chip on" data-f="all">全部</button>
+      <button class="chip on" data-f="10p">10+ 形態</button>
+      <button class="chip" data-f="all">全部</button>
       <button class="chip" data-f="stock">股票</button>
       <button class="chip" data-f="etf">ETF</button>
       <button class="chip" data-f="80">80 分以上</button>
@@ -817,7 +839,7 @@ function macdPanel(m, sg, mh, tt, H) {
 </script>
 <script>
 const $=s=>document.querySelector(s);
-let DATA=null,FILTER='all',SORT={key:'score',dir:-1},Q='';
+let DATA=null,FILTER=localStorage.getItem('ss_filter')||'10p',SORT={key:'score',dir:-1},Q='';
 let VIEW=localStorage.getItem('ss_view')||'cards';
 let CHARTS=new Set(window.__CHARTS__||[]);   // 有官方圖嘅 ticker
 const TKEY='ss_theme';
@@ -920,6 +942,7 @@ function filtered(){
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
   else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
   else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
+  else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
   else if(FILTER==='goodrr')o=o.filter(r=>r.rr!=null&&r.rr>=1.5&&(r.liq==='great'||r.liq==='ok'));
@@ -934,6 +957,42 @@ function filtered(){
     return (x-y)*d;
   });
 }
+// 形態名 → 分類（用嚟上色）
+var PGRP = {
+  'chart':['Triangle','Wedge','Channel','Cup and Handle','Double Bottom','Double Top',
+    'Bull Flag','Bull Pennant','Rounding Bottom','Head and Shoulders','Flag','Pennant',
+    'Rectangle','Ascending','Descending','Symmetrical'],
+  'breakout':['Breakout','52-Week','Consolidation','Horizontal S/R','Keltner','Squeeze'],
+  'volume':['OBV','A/D','VPT','Volume','Accumulation'],
+  'momentum':['MACD','RSI','Stochastic','Momentum','ADX','Parabolic','Positive'],
+  'trend':['Uptrend','Downtrend','Higher Highs','Lower Highs','Price Rising','Price Above'],
+  'ma':['MA ','Moving Average','Golden Cross','Death Cross','EMA','Above 20','Above 50','Bullish Alignment'],
+  'volatility':['ATR','Bollinger','Volatility'],
+  'candle':['Hammer','Engulfing','Harami','Morning Star','Evening Star','Doji',
+    'Three White','Three Black','Piercing','Dark Cloud','Marubozu']
+};
+function pgrp(name){
+  for(var k in PGRP){
+    var arr=PGRP[k];
+    for(var i=0;i<arr.length;i++){
+      if(String(name).toLowerCase().indexOf(arr[i].toLowerCase())>=0)return k;
+    }
+  }
+  return 'ma';
+}
+function patList(r){
+  var ps=r.patterns||[];
+  if(!ps.length)return '';
+  var h='<div class="patl" data-pc="'+ps.length+'">'+
+    '<div class="patl-hd"><span class="patl-arw">\u25b6</span>'+
+    '\u5f62\u614b\u6e05\u55ae ('+ps.length+')</div><div class="patl-body">';
+  for(var i=0;i<ps.length;i++){
+    h+='<span class="ptag g-'+pgrp(ps[i])+'">'+ps[i]+'</span>';
+  }
+  h+='</div></div>';
+  return h;
+}
+
 function fmtDV(v){
   if(v==null)return '\u2014';
   if(v>=1e9)return '$'+(v/1e9).toFixed(1)+'B';
@@ -1062,6 +1121,9 @@ function drawCards(rows){
         '<span>'+money(r.t2)+'</span></div></div>';
     }
 
+    // 形態清單（可摺疊）
+    h+=patList(r);
+
     // 警告旗
     h+='<div class="flags">';
     h+='<span class="fl" style="background:rgba(255,255,255,.06);color:'+atrCol(r.atr_pct)+'">'+
@@ -1086,6 +1148,11 @@ function drawCards(rows){
   $('#body').classList.add('cards');
   document.querySelectorAll('#body .fvcard').forEach(c=>{
     c.onclick=()=>openChart(c.dataset.chart);
+    // 形態清單：撳標題摺疊，唔開大圖
+    c.querySelectorAll('.patl-hd').forEach(hd=>{
+      hd.onclick=ev=>{ ev.stopPropagation();
+        hd.parentElement.classList.toggle('open'); };
+    });
   });
 }
 
@@ -1133,8 +1200,10 @@ function draw(){
   });
 }
 document.querySelectorAll('.chip[data-f]').forEach(b=>{
+  b.classList.toggle('on', b.dataset.f===FILTER);
   b.onclick=()=>{document.querySelectorAll('.chip[data-f]').forEach(x=>x.classList.remove('on'));
-    b.classList.add('on');FILTER=b.dataset.f;draw();};
+    b.classList.add('on');FILTER=b.dataset.f;
+    localStorage.setItem('ss_filter',FILTER);draw();};
 });
 document.querySelectorAll('.viewtog button').forEach(b=>{
   b.classList.toggle('on', b.dataset.v===VIEW);
