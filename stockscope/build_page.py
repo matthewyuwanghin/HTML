@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
-DATA = HERE / "data" / "latest.json"
-OUT = HERE / "index.html"
+DATA = HERE / "docs" / "data" / "latest.json"
+OUT = HERE / "docs" / "index.html"
 CHART_JS_FILE = HERE / "chart_render.js"
 
 
@@ -72,6 +72,7 @@ background:var(--card);user-select:none}
 thead th:first-child{text-align:left}
 thead th:hover{color:var(--text)}
 tbody tr{border-bottom:1px solid rgba(32,42,61,.5)}
+tbody tr{position:relative}
 tbody tr:hover{background:rgba(91,141,239,.07)}
 tbody td{padding:9px 12px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
 tbody td:first-child{text-align:left}
@@ -102,18 +103,35 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.34) inset}
 .rs-none{background:rgba(100,116,139,.13);color:#64748b}
 .rs-w{font-size:8px;font-weight:800;color:#c4b5fd}
 .spark{width:92px;height:34px;display:block;margin:0 auto}
+.sp-empty{color:var(--faint)}
+/* 走勢欄：大圖 + 懸浮放大 */
+.ch-col{width:250px;padding:6px 10px !important}
+.chwrap{position:relative;width:240px;height:66px;cursor:pointer;border-radius:6px;
+transition:transform .16s ease,box-shadow .16s ease,background .16s;
+transform-origin:center right}
+.spark-lg{width:240px;height:66px;display:block}
+.chwrap:hover{transform:scale(1.78);z-index:50;background:#0d1420;
+box-shadow:0 14px 40px rgba(0,0,0,.8),0 0 0 1px rgba(91,141,239,.5)}
+.ch-zoom{position:absolute;top:2px;right:3px;font-size:10px;color:#5b8def;
+opacity:0;transition:.14s;background:rgba(13,20,32,.9);border-radius:3px;padding:0 2px}
+.chwrap:hover .ch-zoom{opacity:1}
 .chbtn{background:none;border:none;padding:0;cursor:pointer;position:relative;
 display:block;border-radius:4px;transition:.13s}
 .chbtn:hover{background:rgba(91,141,239,.12)}
 .chbtn svg{display:block}
-.chbtn-ic{position:absolute;top:-2px;right:-3px;font-size:9px;color:var(--blue);opacity:0;transition:.13s}
+.chbtn-ic{position:absolute;top:-3px;right:-4px;font-size:10px;color:var(--blue);
+opacity:.6;transition:.13s;background:var(--card);border-radius:3px;padding:0 1px;line-height:1}
 .chbtn:hover .chbtn-ic{opacity:1}
+.chbtn:hover{outline:1px solid rgba(91,141,239,.5);outline-offset:2px}
 .chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
 border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
 .chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
 .chart-nm{font-size:11px;color:var(--faint);margin-top:1px}
 .chart-meta{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .chart-note{padding:8px 16px 13px;font-size:10px;color:var(--faint)}
+.chart-hint{display:flex;align-items:center;gap:7px;margin:0 13px 10px;padding:8px 11px;
+border-radius:8px;background:rgba(91,141,239,.09);border:1px solid rgba(91,141,239,.22);
+font-size:12.5px;color:#9fc2ff;line-height:1.45}
 .chbtn-close{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);
 background:none;color:var(--muted);cursor:pointer;font-size:13px;flex-shrink:0}
 .chbtn-close:hover{color:var(--text);border-color:#31538f}
@@ -127,7 +145,7 @@ overflow:hidden;display:inline-block;vertical-align:middle}
 footer{padding:24px 0 40px;color:var(--faint);font-size:11px;text-align:center;line-height:1.8}
 .note{background:rgba(91,141,239,.07);border:1px solid rgba(91,141,239,.2);
 border-radius:9px;padding:10px 13px;font-size:11px;color:var(--muted);margin:14px 0}
-@media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.hide-sm{display:none}}
+@media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.hide-sm,.ch-col{display:none}}
 @media(max-width:560px){thead th,tbody td{padding:8px 7px;font-size:11px}.bar{display:none}h1{font-size:19px}}
 """
 
@@ -144,29 +162,86 @@ const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
 
 const SCACHE=new Map();
-function sparkSvg(ohlc){
-  if(!ohlc||!ohlc.c||ohlc.c.length<3)return '<span style="color:var(--faint)">\u2014</span>';
-  const k=ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
+function sparkSvg(ohlc, big){
+  if(!ohlc||!ohlc.c||ohlc.c.length<3)
+    return '<span class="sp-empty">\u2014</span>';
+  const WD=big?240:92, HT=big?66:34;
+  const k=WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
   if(SCACHE.has(k))return SCACHE.get(k);
-  const w=92,h=34,n=ohlc.c.length;
+
+  // 大圖用最近 90 根（每根 ~2.6px，睇得清楚）；細圖用全部
+  const nAll=ohlc.c.length;
+  const from=big?Math.max(0,nAll-90):0;
+  const n=nAll-from;
+  const C=ohlc.c,HH=ohlc.h,LL=ohlc.l,O=ohlc.o,S20=ohlc.s20,S50=ohlc.s50;
+
   let hi=-1e9,lo=1e9;
-  for(let i=0;i<n;i++){if(ohlc.h[i]>hi)hi=ohlc.h[i];if(ohlc.l[i]<lo)lo=ohlc.l[i];}
-  const span=(hi-lo)||1,pad=2;
-  const y=v=>pad+(h-pad*2)*(1-(v-lo)/span);
-  const step=(w-6)/n,bw=Math.max(1.2,step*0.62);
-  let g='';
-  for(let i=0;i<n;i++){
-    const cx=3+step*i+step/2;
-    const o=ohlc.o&&ohlc.o[i]!=null?ohlc.o[i]:ohlc.c[i];
-    const up=ohlc.c[i]>=o,col=up?'#22c55e':'#ef4444';
-    const yo=y(o),yc=y(ohlc.c[i]),top=Math.min(yo,yc),bh=Math.max(1,Math.abs(yc-yo));
-    g+='<line x1="'+cx.toFixed(1)+'" y1="'+y(ohlc.h[i]).toFixed(1)+'" x2="'+cx.toFixed(1)+'" y2="'+y(ohlc.l[i]).toFixed(1)+'" stroke="'+col+'" stroke-width=".6" opacity=".5"/>';
-    g+='<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+col+'" opacity=".85"/>';
+  for(let i=from;i<nAll;i++){
+    if(HH[i]>hi)hi=HH[i];
+    if(LL[i]<lo)lo=LL[i];
   }
+  const span=(hi-lo)||1;
+  const padT=big?4:2, padB=big?4:2;
+  const y=v=>padT+((hi-v)/span)*(HT-padT-padB);
+  const X=x=>4+((WD-8)/n)*(x+0.5);   // 每根中心
+  const bw=Math.max(1.4,((WD-8)/n)*0.68);
+
+  let g='';
+
+  // 由高到低嘅淡格線（大圖才有）
+  if(big){
+    for(let q=1;q<=3;q++){
+      const yy=(padT+(HT-padT-padB)*(q/4)).toFixed(1);
+      g+='<line x1="0" y1="'+yy+'" x2="'+WD+'" y2="'+yy+'" stroke="#1e293b" stroke-width=".7"/>';
+    }
+  }
+
+  // K 線
+  for(let i=0;i<n;i++){
+    const j=from+i;
+    const cx=X(i);
+    const o=O&&O[j]!=null?O[j]:C[j];
+    const up=C[j]>=o;
+    const col=up?'#22c55e':'#ef4444';
+    const yo=y(o), yc=y(C[j]);
+    const top=Math.min(yo,yc), bh=Math.max(big?1.2:1, Math.abs(yc-yo));
+    g+='<line x1="'+cx.toFixed(1)+'" y1="'+y(HH[j]).toFixed(1)+'" x2="'+cx.toFixed(1)+
+       '" y2="'+y(LL[j]).toFixed(1)+'" stroke="'+col+'" stroke-width="'+(big?'.85':'.6')+
+       '" opacity=".55"/>';
+    g+='<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+bw.toFixed(1)+
+       '" height="'+bh.toFixed(1)+'" fill="'+col+'" opacity=".9"/>';
+  }
+
+  // SMA 線（大圖才有；超出範圍唔畫，避免壓縮 K 線）
+  function ma(arr,color,wd){
+    if(!arr)return '';
+    let pts=[];
+    for(let i=0;i<n;i++){
+      const v=arr[from+i];
+      if(v==null||v<lo*0.985||v>hi*1.015)continue;
+      pts.push(X(i).toFixed(1)+','+y(v).toFixed(1));
+    }
+    if(pts.length<3)return '';
+    return '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+color+
+           '" stroke-width="'+wd+'" opacity=".92" stroke-linejoin="round"/>';
+  }
+  if(big){
+    g+=ma(S50,'#fbbf24','1.15');
+    g+=ma(S20,'#f472b6','1.15');
+  }
+
+  // 收盤價線（細圖主要靠呢條睇形狀）
   let pts=[];
-  for(let i=0;i<n;i++)pts.push((3+step*i+step/2).toFixed(1)+','+y(ohlc.c[i]).toFixed(1));
-  const svg='<svg class="spark" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+g+
-    '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#5b8def" stroke-width="1.1" opacity=".9"/></svg>';
+  for(let i=0;i<n;i++) pts.push(X(i).toFixed(1)+','+y(C[from+i]).toFixed(1));
+  g+='<polyline points="'+pts.join(' ')+'" fill="none" stroke="#5b8def" '+
+     'stroke-width="'+(big?'1.5':'1.1')+'" opacity=".95" stroke-linejoin="round"/>';
+
+  // 最後一點
+  const lx=X(n-1).toFixed(1), ly=y(C[nAll-1]).toFixed(1);
+  g+='<circle cx="'+lx+'" cy="'+ly+'" r="'+(big?'2.6':'1.6')+'" fill="#5b8def"/>';
+
+  const svg='<svg class="'+(big?'spark-lg':'spark')+'" viewBox="0 0 '+WD+' '+HT+
+    '" width="'+WD+'" height="'+HT+'" preserveAspectRatio="none">'+g+'</svg>';
   SCACHE.set(k,svg);return svg;
 }
 function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--amber)':'var(--red)'}
@@ -195,10 +270,9 @@ function draw(){
     '<th data-s="ticker">\u516c\u53f8'+ar('ticker')+'</th>'+
     '<th data-s="price">\u80a1\u50f9'+ar('price')+'</th>'+
     '<th data-s="change_pct">\u4e00\u65e5'+ar('change_pct')+'</th>'+
-    '<th class="hide-sm">\u8d70\u52e2</th>'+
+    '<th class="ch-col">走勢 90日</th>'+
     '<th data-s="pattern_count">\u5f62\u614b'+ar('pattern_count')+'</th>'+
     '<th data-s="resonance">\u5171\u632f'+ar('resonance')+'</th>'+
-    '<th class="hide-sm">\u8a55\u5206\u689d</th>'+
     '<th data-s="score">\u7e3d\u5206'+ar('score')+'</th>'+
     '<th data-s="grade">\u7b49\u7d1a'+ar('grade')+'</th></tr></thead><tbody>';
   for(const r of rows){
@@ -212,13 +286,11 @@ function draw(){
       '<div class="nm">'+(r.name||'')+'</div></td>'+
       '<td>'+money(r.price)+'</td>'+
       '<td class="'+cls(r.change_pct)+'">'+pct(r.change_pct)+'</td>'+
-      '<td class="hide-sm"><button class="chbtn" data-chart="'+(r.ticker||'')+'" title="展開完整圖表">'+
-      sparkSvg(r.ohlc)+'<span class="chbtn-ic">\u2922</span></button></td>'+
+      '<td class="ch-col"><div class="chwrap" data-chart="'+(r.ticker||'')+'" title="撳一下睇完整 K 線圖">'+
+      sparkSvg(r.ohlc,true)+'<span class="ch-zoom">\u2922</span></div></td>'+
       '<td><span class="pc '+pcls+'">'+pc+'</span></td>'+
       '<td><span class="rs"><span class="rs-n rs-'+lvl+'">'+rs+'/8</span>'+
       (wd?'<b class="rs-w">W'+w+'</b>':'')+'</span></td>'+
-      '<td class="hide-sm"><span class="bar"><i style="width:'+Math.min(100,r.score||0)+
-      '%;background:'+sc(r.score||0)+'"></i></span></td>'+
       '<td style="font-weight:800;color:'+sc(r.score||0)+'">'+(r.score||0).toFixed(0)+'</td>'+
       '<td><span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span></td></tr>';
   }
@@ -322,6 +394,9 @@ def build():
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '    </div>\n'
+        '    <div class="chart-hint">\u25b6 \u8d70\u52e2\u5716\u5df2\u653e\u5927\uff1a'
+        '\u9f20\u6a19\u79fb\u4e0a\u53bb\u5373\u6642\u653e\u5927 1.8\u500d \u00b7 '
+        '\u64b3\u4e00\u4e0b\u7747\u5b8c\u6574 K \u7dda + \u6210\u4ea4\u91cf + MACD</div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
         '  <div class="card" id="chart-panel" style="display:none;margin-top:16px">\n'

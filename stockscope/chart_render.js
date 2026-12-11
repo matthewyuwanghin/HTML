@@ -216,7 +216,7 @@ function openChart(ticker){
   document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.remove('row-on'));
   const tr = document.querySelector(`tbody tr[data-t="${ticker}"]`);
   if(tr) tr.classList.add('row-on');
-  panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  panel.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 function closeChart(){
