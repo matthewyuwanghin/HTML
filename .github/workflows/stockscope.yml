@@ -1,0 +1,138 @@
+# ============================================================
+# StockScope — 形態評分（加權共振 + 回測）
+#
+# 呢個 workflow 同現有嘅 daily-scan.yml 完全獨立，唔會干擾：
+#   • daily-scan.yml  23:07 → pattern_scan_report.html（原本嘅）
+#   • stockscope.yml  23:20 → stockscope/（新加嘅進階版）
+#
+# 23:20 開始 = 喺原本掃描跑緊嘅時候並行跑，兩邊唔會撞。
+# ============================================================
+name: StockScope 形態評分
+
+on:
+  schedule:
+    # GitHub cron 用 UTC。香港 23:20 = UTC 15:20
+    # 刻意唔喺整點（:00）—— GitHub 整點負載高，容易漏跑
+    - cron: '20 15 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: '最多掃幾多隻（留空 = 全部）'
+        required: false
+        default: ''
+      skip_backtest:
+        description: '跳過回測（快啲，約 40 秒）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# 避免同自己撞（但唔影響其他 workflow）
+concurrency:
+  group: stockscope
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 1️⃣ 取出程式碼
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 2️⃣ 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: 3️⃣ 安裝依賴
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r stockscope/requirements.txt
+
+      - name: 4️⃣ 掃描 + 導出
+        env:
+          STOCK_CACHE: /tmp/stock-cache
+          AUTOWARM: '0'
+          TZ: Asia/Hong_Kong
+          EXPORT_DIR: stockscope/data
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.limit }}" ]; then
+            ARGS="--limit ${{ github.event.inputs.limit }}"
+          fi
+          if [ "${{ github.event.inputs.skip_backtest }}" = "true" ]; then
+            ARGS="$ARGS --no-backtest"
+          fi
+
+          echo "執行：python3 stockscope/export_daily.py $ARGS"
+          # 重試 3 次（yfinance 偶爾 rate limit）
+          for attempt in 1 2 3; do
+            echo "========== 第 $attempt 次嘗試 =========="
+            if python3 stockscope/export_daily.py $ARGS; then
+              echo "✅ 成功"
+              exit 0
+            fi
+            echo "⚠️ 第 $attempt 次失敗"
+            if [ "$attempt" -lt 3 ]; then
+              echo "等 60 秒再試…"
+              sleep 60
+            fi
+          done
+          echo "::error::三次都失敗"
+          exit 1
+
+      - name: 5️⃣ 檢查結果
+        run: |
+          ls -lh stockscope/data/
+          python3 -c "
+          import json, sys
+          d = json.load(open('stockscope/data/latest.json'))
+          print(f\"版本: {d['version']}\")
+          print(f\"日期: {d['date']}\")
+          print(f\"評分: {d['scored']}/{d['universe']}\")
+          print(f\"失敗: {d['errors']}\")
+          if d['scored'] < 50:
+              print('::error::股票太少，可能抓取失敗')
+              sys.exit(1)
+          print('✅ 資料正常')
+          "
+
+      - name: 6️⃣ 生成網頁
+        run: python3 stockscope/build_page.py
+
+      - name: 7️⃣ Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add stockscope/data stockscope/index.html
+
+          if git diff --staged --quiet; then
+            echo "冇新資料，跳過"
+          else
+            git commit -m "📊 StockScope 更新 - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M') HKT"
+            git push
+            echo "✅ 已 commit"
+          fi
+
+      - name: 8️⃣ 總結
+        if: always()
+        run: |
+          echo "### 📊 StockScope 掃描結果" >> $GITHUB_STEP_SUMMARY
+          if [ -f stockscope/data/latest.json ]; then
+            python3 -c "
+          import json
+          d = json.load(open('stockscope/data/latest.json'))
+          print(f\"| 項目 | 數值 |\")
+          print(f\"|---|---|\")
+          print(f\"| 日期 | {d['date']} |\")
+          print(f\"| 評分 | {d['scored']}/{d['universe']} |\")
+          print(f\"| 版本 | {d['version']} |\")
+          " >> $GITHUB_STEP_SUMMARY
+          fi
