@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from app import screener as sc          # noqa: E402
 from app.screener import gradeOf        # noqa: E402
+from app.data import bulk_history       # noqa: E402
 from app import market as mkt           # noqa: E402
 from app import backtest as bt          # noqa: E402
 from app.patterns import get_weights    # noqa: E402
@@ -37,8 +38,29 @@ from app.universe import DEFAULT_UNIVERSE  # noqa: E402
 # 預設寫入 docs/data（本機 + StockScope 自己嘅 repo）
 # GitHub Actions 可設 EXPORT_DIR 覆寫（例如 HTML repo 用 stockscope/data）
 _DATA_ROOT = os.environ.get("EXPORT_DIR")
+PERIOD_FOR_CHART = "6mo"    # 走勢圖用 6 個月（26 根週線或日線）
+
 OUT = Path(_DATA_ROOT) if _DATA_ROOT else (Path(__file__).parent / "docs" / "data")
 HIST = OUT / "history"
+
+
+def _ohlc(df, n: int = 26) -> dict | None:
+    """抽取最近 n 日 OHLC，用緊湊格式（比 SVG 細 8 倍）。
+
+    客戶端用呢啲數字自己畫 K 線，唔使存 SVG。
+    """
+    try:
+        if df is None or len(df) < 5:
+            return None
+        d = df.tail(n)
+        return {
+            "o": [round(float(x), 2) for x in d["Open"]],
+            "h": [round(float(x), 2) for x in d["High"]],
+            "l": [round(float(x), 2) for x in d["Low"]],
+            "c": [round(float(x), 2) for x in d["Close"]],
+        }
+    except Exception:
+        return None
 
 
 def _clean_row(r: dict) -> dict:
@@ -135,7 +157,16 @@ def main() -> int:
 
     # ---- 寫檔
     print("[3/3] 寫入 JSON …", flush=True)
-    payload_rows = [_clean_row(r) for r in rows]
+    # 抽取 OHLC（走勢圖用）
+    hist = bulk_history([r["ticker"] for r in rows], period=PERIOD_FOR_CHART) \
+        if rows else {}
+    payload_rows = []
+    for r in rows:
+        cr = _clean_row(r)
+        o = _ohlc(hist.get(r["ticker"]))
+        if o:
+            cr["ohlc"] = o
+        payload_rows.append(cr)
     if args.top:
         payload_rows = payload_rows[: args.top]
 

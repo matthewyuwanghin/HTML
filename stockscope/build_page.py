@@ -93,6 +93,7 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.34) inset}
 .rs-weak{background:rgba(245,158,11,.16);color:#fbbf24}
 .rs-none{background:rgba(100,116,139,.13);color:#64748b}
 .rs-w{font-size:8px;font-weight:800;color:#c4b5fd}
+.spark{width:92px;height:34px;display:block;margin:0 auto}
 .bar{width:52px;height:5px;border-radius:3px;background:rgba(255,255,255,.07);
 overflow:hidden;display:inline-block;vertical-align:middle}
 .bar>i{display:block;height:100%;border-radius:3px}
@@ -114,6 +115,33 @@ if($('#theme'))$('#theme').onclick=()=>setTheme(
 const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
 const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
+
+const SCACHE=new Map();
+function sparkSvg(ohlc){
+  if(!ohlc||!ohlc.c||ohlc.c.length<3)return '<span style="color:var(--faint)">\u2014</span>';
+  const k=ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
+  if(SCACHE.has(k))return SCACHE.get(k);
+  const w=92,h=34,n=ohlc.c.length;
+  let hi=-1e9,lo=1e9;
+  for(let i=0;i<n;i++){if(ohlc.h[i]>hi)hi=ohlc.h[i];if(ohlc.l[i]<lo)lo=ohlc.l[i];}
+  const span=(hi-lo)||1,pad=2;
+  const y=v=>pad+(h-pad*2)*(1-(v-lo)/span);
+  const step=(w-6)/n,bw=Math.max(1.2,step*0.62);
+  let g='';
+  for(let i=0;i<n;i++){
+    const cx=3+step*i+step/2;
+    const o=ohlc.o&&ohlc.o[i]!=null?ohlc.o[i]:ohlc.c[i];
+    const up=ohlc.c[i]>=o,col=up?'#22c55e':'#ef4444';
+    const yo=y(o),yc=y(ohlc.c[i]),top=Math.min(yo,yc),bh=Math.max(1,Math.abs(yc-yo));
+    g+='<line x1="'+cx.toFixed(1)+'" y1="'+y(ohlc.h[i]).toFixed(1)+'" x2="'+cx.toFixed(1)+'" y2="'+y(ohlc.l[i]).toFixed(1)+'" stroke="'+col+'" stroke-width=".6" opacity=".5"/>';
+    g+='<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+col+'" opacity=".85"/>';
+  }
+  let pts=[];
+  for(let i=0;i<n;i++)pts.push((3+step*i+step/2).toFixed(1)+','+y(ohlc.c[i]).toFixed(1));
+  const svg='<svg class="spark" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+g+
+    '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#5b8def" stroke-width="1.1" opacity=".9"/></svg>';
+  SCACHE.set(k,svg);return svg;
+}
 function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--amber)':'var(--red)'}
 function gcls(g){return (g==='A'||g==='B'||g==='C'||g==='D'||g==='F')?g:'q'}
 function filtered(){
@@ -140,6 +168,7 @@ function draw(){
     '<th data-s="ticker">\u516c\u53f8'+ar('ticker')+'</th>'+
     '<th data-s="price">\u80a1\u50f9'+ar('price')+'</th>'+
     '<th data-s="change_pct">\u4e00\u65e5'+ar('change_pct')+'</th>'+
+    '<th class="hide-sm">\u8d70\u52e2</th>'+
     '<th data-s="pattern_count">\u5f62\u614b'+ar('pattern_count')+'</th>'+
     '<th data-s="resonance">\u5171\u632f'+ar('resonance')+'</th>'+
     '<th class="hide-sm">\u8a55\u5206\u689d</th>'+
@@ -156,6 +185,7 @@ function draw(){
       '<div class="nm">'+(r.name||'')+'</div></td>'+
       '<td>'+money(r.price)+'</td>'+
       '<td class="'+cls(r.change_pct)+'">'+pct(r.change_pct)+'</td>'+
+      '<td class="hide-sm">'+sparkSvg(r.ohlc)+'</td>'+
       '<td><span class="pc '+pcls+'">'+pc+'</span></td>'+
       '<td><span class="rs"><span class="rs-n rs-'+lvl+'">'+rs+'/8</span>'+
       (wd?'<b class="rs-w">W'+w+'</b>':'')+'</span></td>'+
