@@ -20,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+import pandas as pd
+
 # 一定要喺 import app 之前設，避免寫入 home 目錄
 os.environ.setdefault("STOCK_CACHE", "/tmp/stock-cache")
 os.environ.setdefault("AUTOWARM", "0")
@@ -38,28 +40,73 @@ from app.universe import DEFAULT_UNIVERSE  # noqa: E402
 # 預設寫入 docs/data（本機 + StockScope 自己嘅 repo）
 # GitHub Actions 可設 EXPORT_DIR 覆寫（例如 HTML repo 用 stockscope/data）
 _DATA_ROOT = os.environ.get("EXPORT_DIR")
-PERIOD_FOR_CHART = "6mo"    # 走勢圖用 6 個月（26 根週線或日線）
+PERIOD_FOR_CHART = "1y"     # 走勢圖要 1 年歷史（SMA200 需要 200 個交易日）
 
 OUT = Path(_DATA_ROOT) if _DATA_ROOT else (Path(__file__).parent / "docs" / "data")
 HIST = OUT / "history"
 
 
-def _ohlc(df, n: int = 26) -> dict | None:
-    """抽取最近 n 日 OHLC，用緊湊格式（比 SVG 細 8 倍）。
+def _ohlc(df, n: int = 120) -> dict | None:
+    """抽取完整圖表數據（Finviz 式）：OHLC + 均線 + 成交量 + MACD。
 
-    客戶端用呢啲數字自己畫 K 線，唔使存 SVG。
+    客戶端用呢啲數字自己畫圖，唔使存 SVG。
+    格式（全部同長度 n，最新喺最後）：
+      o/h/l/c  開高低收
+      v        成交量（股數）
+      s20/50/200  簡單移動平均（冇足夠數據 → null）
+      m/sg/mh  MACD / Signal / Histogram
+      t        日期標籤（MM-DD）
     """
     try:
         if df is None or len(df) < 5:
             return None
-        d = df.tail(n)
+
+        c = df["Close"]
+        # 均線要用完整歷史計，之後才切片
+        sma = {p: c.rolling(p).mean() for p in (20, 50, 200)}
+
+        # MACD(12,26,9)
+        ema12 = c.ewm(span=12, adjust=False).mean()
+        ema26 = c.ewm(span=26, adjust=False).mean()
+        macd = ema12 - ema26
+        signal = macd.ewm(span=9, adjust=False).mean()
+        hist = macd - signal
+
+        idx = df.index[-n:]
+        d = df.loc[idx]
+
+        def rnd(series, digits=2):
+            out = []
+            for x in series.loc[idx]:
+                try:
+                    out.append(None if pd.isna(x) else round(float(x), digits))
+                except Exception:
+                    out.append(None)
+            return out
+
+        dates = []
+        for ts in idx:
+            try:
+                dates.append(ts.strftime("%m-%d"))
+            except Exception:
+                dates.append("")
+
         return {
-            "o": [round(float(x), 2) for x in d["Open"]],
-            "h": [round(float(x), 2) for x in d["High"]],
-            "l": [round(float(x), 2) for x in d["Low"]],
-            "c": [round(float(x), 2) for x in d["Close"]],
+            "o": rnd(d["Open"]),
+            "h": rnd(d["High"]),
+            "l": rnd(d["Low"]),
+            "c": rnd(d["Close"]),
+            "v": [int(x) if not pd.isna(x) else 0 for x in d["Volume"]],
+            "s20": rnd(sma[20]),
+            "s50": rnd(sma[50]),
+            "s200": rnd(sma[200]),
+            "m": rnd(macd, 3),
+            "sg": rnd(signal, 3),
+            "mh": rnd(hist, 3),
+            "t": dates,
         }
-    except Exception:
+    except Exception as e:  # noqa: BLE001
+        print(f"    ⚠️ OHLC 失敗: {e}", flush=True)
         return None
 
 
@@ -158,6 +205,8 @@ def main() -> int:
     # ---- 寫檔
     print("[3/3] 寫入 JSON …", flush=True)
     # 抽取 OHLC（走勢圖用）
+    # ⚠️ 一定要用 1y：SMA200 要 200 個交易日才有數，
+    #    只用 6mo（126 日）會令 SMA200 全部係 null
     hist = bulk_history([r["ticker"] for r in rows], period=PERIOD_FOR_CHART) \
         if rows else {}
     payload_rows = []
@@ -200,6 +249,20 @@ def main() -> int:
                    ensure_ascii=False, indent=2),
         encoding="utf-8")
     print(f"      ✅ index.json  {len(dates)} 個日期", flush=True)
+
+    # 自動清理：只保留最近 90 個歷史檔（避免 repo 無限變大）
+    KEEP = 90
+    all_hist = sorted(HIST.glob("*.json"), reverse=True)
+    removed = 0
+    for old in all_hist[KEEP:]:
+        try:
+            old.unlink()
+            removed += 1
+        except Exception:
+            pass
+    if removed:
+        print(f"      🧹 清理 {removed} 個舊歷史檔（保留最近 {KEEP} 日）",
+              flush=True)
 
     elapsed = time.time() - t0
     print(f"\n完成，用咗 {elapsed:.0f} 秒", flush=True)

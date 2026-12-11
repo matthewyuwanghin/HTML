@@ -9,6 +9,14 @@ from pathlib import Path
 HERE = Path(__file__).parent
 DATA = HERE / "data" / "latest.json"
 OUT = HERE / "index.html"
+CHART_JS_FILE = HERE / "chart_render.js"
+
+
+def _chart_js() -> str:
+    """讀取圖表渲染器（獨立檔案，避免同 f-string 衝突）。"""
+    if CHART_JS_FILE.exists():
+        return CHART_JS_FILE.read_text(encoding="utf-8")
+    return ""
 
 CSS = """
 :root{--bg:#0a0e17;--card:#121826;--card2:#161d2e;--line:#202a3d;
@@ -94,6 +102,25 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.34) inset}
 .rs-none{background:rgba(100,116,139,.13);color:#64748b}
 .rs-w{font-size:8px;font-weight:800;color:#c4b5fd}
 .spark{width:92px;height:34px;display:block;margin:0 auto}
+.chbtn{background:none;border:none;padding:0;cursor:pointer;position:relative;
+display:block;border-radius:4px;transition:.13s}
+.chbtn:hover{background:rgba(91,141,239,.12)}
+.chbtn svg{display:block}
+.chbtn-ic{position:absolute;top:-2px;right:-3px;font-size:9px;color:var(--blue);opacity:0;transition:.13s}
+.chbtn:hover .chbtn-ic{opacity:1}
+.chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
+border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
+.chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
+.chart-nm{font-size:11px;color:var(--faint);margin-top:1px}
+.chart-meta{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chart-note{padding:8px 16px 13px;font-size:10px;color:var(--faint)}
+.chbtn-close{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);
+background:none;color:var(--muted);cursor:pointer;font-size:13px;flex-shrink:0}
+.chbtn-close:hover{color:var(--text);border-color:#31538f}
+.full-chart{display:block;margin:0 auto}
+.chart-empty{padding:40px;text-align:center;color:var(--faint);font-size:12px}
+tbody tr.row-on{background:rgba(91,141,239,.13);box-shadow:inset 3px 0 0 var(--blue)}
+@media(max-width:900px){.chart-hd{padding:11px 12px}.chart-meta{width:100%;margin-left:0}}
 .bar{width:52px;height:5px;border-radius:3px;background:rgba(255,255,255,.07);
 overflow:hidden;display:inline-block;vertical-align:middle}
 .bar>i{display:block;height:100%;border-radius:3px}
@@ -181,11 +208,12 @@ function draw(){
     const lvl=r.resonance_level||'none';
     const w=r.weighted_resonance;
     const wd=w!=null&&Math.abs(w-Math.round(rs/8*100))>=3;
-    h+='<tr><td><div class="tk">'+(r.ticker||'')+'</div>'+
+    h+='<tr data-t="'+(r.ticker||'')+'"><td><div class="tk">'+(r.ticker||'')+'</div>'+
       '<div class="nm">'+(r.name||'')+'</div></td>'+
       '<td>'+money(r.price)+'</td>'+
       '<td class="'+cls(r.change_pct)+'">'+pct(r.change_pct)+'</td>'+
-      '<td class="hide-sm">'+sparkSvg(r.ohlc)+'</td>'+
+      '<td class="hide-sm"><button class="chbtn" data-chart="'+(r.ticker||'')+'" title="展開完整圖表">'+
+      sparkSvg(r.ohlc)+'<span class="chbtn-ic">\u2922</span></button></td>'+
       '<td><span class="pc '+pcls+'">'+pc+'</span></td>'+
       '<td><span class="rs"><span class="rs-n rs-'+lvl+'">'+rs+'/8</span>'+
       (wd?'<b class="rs-w">W'+w+'</b>':'')+'</span></td>'+
@@ -296,10 +324,23 @@ def build():
         '    </div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
+        '  <div class="card" id="chart-panel" style="display:none;margin-top:16px">\n'
+        '    <div class="chart-hd">\n'
+        '      <div><div class="chart-tk" id="ctk"></div>'
+        '<div class="chart-nm" id="cnm"></div></div>\n'
+        '      <div class="chart-meta" id="cmeta"></div>\n'
+        '      <button class="chbtn-close" onclick="closeChart()" title="\u95dc\u9589">\u2715</button>\n'
+        '    </div>\n'
+        '    <div id="cbody" style="padding:10px 14px 6px"></div>\n'
+        '    <div class="chart-note">\u65e5\u7dda \u00b7 SMA 20/50/200 '
+        '\u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf'
+        '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 120 \u500b\u4ea4\u6613\u65e5</span></div>\n'
+        '  </div>\n\n'
         '  <div class="note" id="note" style="display:none"></div>\n'
         '  <footer><div id="foot"></div></footer>\n'
         '</main>\n\n'
         f'<script>window.__DATA__={payload};</script>\n'
+        f'<script>{_chart_js()}</script>\n'
         f'<script>{JS}</script>\n'
         '</body>\n</html>\n'
     )
