@@ -123,6 +123,16 @@ display:block;border-radius:4px;transition:.13s}
 opacity:.6;transition:.13s;background:var(--card);border-radius:3px;padding:0 1px;line-height:1}
 .chbtn:hover .chbtn-ic{opacity:1}
 .chbtn:hover{outline:1px solid rgba(91,141,239,.5);outline-offset:2px}
+/* ===== 圖表彈窗（modal）===== */
+.chart-modal{position:fixed;inset:0;z-index:200;display:none;
+align-items:center;justify-content:center;padding:20px;
+background:rgba(4,7,13,.82);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.chart-modal.on{display:flex;animation:cmFade .16s ease}
+@keyframes cmFade{from{opacity:0}to{opacity:1}}
+#chart-panel{width:min(1160px,100%);max-height:calc(100vh - 40px);overflow:auto;
+border-radius:13px;box-shadow:0 26px 80px rgba(0,0,0,.85),0 0 0 1px rgba(91,141,239,.2);
+animation:cmPop .18s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes cmPop{from{transform:scale(.965);opacity:.6}to{transform:scale(1);opacity:1}}
 .chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
 border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
 .chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
@@ -399,7 +409,8 @@ def build():
         '\u64b3\u4e00\u4e0b\u7747\u5b8c\u6574 K \u7dda + \u6210\u4ea4\u91cf + MACD</div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
-        '  <div class="card" id="chart-panel" style="display:none;margin-top:16px">\n'
+        '  <div class="chart-modal" id="chart-modal" onclick="if(event.target===this)closeChart()">\n'
+        '  <div class="card" id="chart-panel" role="dialog" aria-modal="true">\n'
         '    <div class="chart-hd">\n'
         '      <div><div class="chart-tk" id="ctk"></div>'
         '<div class="chart-nm" id="cnm"></div></div>\n'
@@ -410,6 +421,7 @@ def build():
         '    <div class="chart-note">\u65e5\u7dda \u00b7 SMA 20/50/200 '
         '\u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf'
         '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 120 \u500b\u4ea4\u6613\u65e5</span></div>\n'
+        '  </div>\n'
         '  </div>\n\n'
         '  <div class="note" id="note" style="display:none"></div>\n'
         '  <footer><div id="foot"></div></footer>\n'

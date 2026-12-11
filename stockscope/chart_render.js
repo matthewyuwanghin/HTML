@@ -173,7 +173,9 @@ function fullChart(ohlc, opts){
   for(let i=0;i<n;i+=stepT){
     const t = (ohlc.t||[])[i];
     if(!t) continue;
-    g += `<text x="${px(i).toFixed(1)}" y="${H-1}" fill="#64748b"
+    // 夾住文字，避免第一個/最後一個日期被切
+    const tx = Math.max(18, Math.min(W - SIDE - 18, px(i)));
+    g += `<text x="${tx.toFixed(1)}" y="${H-1}" fill="#64748b"
             font-size="8.5" text-anchor="middle">${t}</text>`;
   }
 
@@ -209,21 +211,48 @@ function openChart(ticker){
     `<span class="g g-${esc(String(r.grade||'?'))}" style="width:24px;height:24px;font-size:11px">${esc(String(r.grade||'?'))}</span>` +
     `<span style="font-size:12px;color:${col};font-weight:700">${(r.score||0).toFixed(0)} 分</span>` +
     `<span class="pc ${(r.pattern_count||0)>=20?'pc-3':(r.pattern_count||0)>=15?'pc-2':'pc-1'}">${r.pattern_count||0} 形態</span>`;
-  $('#cbody').innerHTML = fullChart(r.ohlc, {w: 900});
-  panel.style.display = 'block';
+  // 彈窗內按實際可用寬度畫圖（最少 640，最多 1080）
+  const avail = Math.max(640, Math.min(1080, (window.innerWidth||1200) - 100));
+  $('#cbody').innerHTML = fullChart(r.ohlc, {w: avail});
 
-  // 捲到圖表 + 高亮該行
+  const modal = $('#chart-modal');
+  if(modal){
+    modal.classList.add('on');
+    document.body.style.overflow = 'hidden';   // 鎖住背景捲動
+    panel.scrollTop = 0;
+  } else {
+    panel.style.display = 'block';
+  }
+
+  // 高亮該行
   document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.remove('row-on'));
   const tr = document.querySelector(`tbody tr[data-t="${ticker}"]`);
   if(tr) tr.classList.add('row-on');
-  panel.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 function closeChart(){
+  const modal = $('#chart-modal');
+  if(modal) modal.classList.remove('on');
   const panel = $('#chart-panel');
-  if(panel) panel.style.display = 'none';
+  if(panel) panel.style.display = '';   // 還原（modal 用 .on 控制顯示）
+  document.body.style.overflow = '';
   document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.remove('row-on'));
 }
+
+/* ESC 關閉 + 視窗大細改變時重畫 */
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') closeChart();
+});
+let _rzT;
+window.addEventListener('resize', function(){
+  const modal = $('#chart-modal');
+  if(!modal || !modal.classList.contains('on')) return;
+  clearTimeout(_rzT);
+  _rzT = setTimeout(function(){
+    const act = document.querySelector('tbody tr.row-on');
+    if(act) openChart(act.dataset.t);
+  }, 220);
+});
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-chart]');

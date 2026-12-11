@@ -109,6 +109,16 @@ display:block;border-radius:4px;transition:.13s}
 opacity:.6;transition:.13s;background:var(--card);border-radius:3px;padding:0 1px;line-height:1}
 .chbtn:hover .chbtn-ic{opacity:1}
 .chbtn:hover{outline:1px solid rgba(91,141,239,.5);outline-offset:2px}
+/* ===== 圖表彈窗（modal）===== */
+.chart-modal{position:fixed;inset:0;z-index:200;display:none;
+align-items:center;justify-content:center;padding:20px;
+background:rgba(4,7,13,.82);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.chart-modal.on{display:flex;animation:cmFade .16s ease}
+@keyframes cmFade{from{opacity:0}to{opacity:1}}
+#chart-panel{width:min(1160px,100%);max-height:calc(100vh - 40px);overflow:auto;
+border-radius:13px;box-shadow:0 26px 80px rgba(0,0,0,.85),0 0 0 1px rgba(91,141,239,.2);
+animation:cmPop .18s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes cmPop{from{transform:scale(.965);opacity:.6}to{transform:scale(1);opacity:1}}
 .chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
 border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
 .chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
@@ -162,7 +172,8 @@ border-radius:9px;padding:10px 13px;font-size:11px;color:var(--muted);margin:14p
     <div class="chart-hint">▶ 走勢圖已放大：鼠標移上去即時放大 1.8倍 · 撳一下睇完整 K 線 + 成交量 + MACD</div>
     <div id="body"></div>
   </div>
-  <div class="card" id="chart-panel" style="display:none;margin-top:16px">
+  <div class="chart-modal" id="chart-modal" onclick="if(event.target===this)closeChart()">
+  <div class="card" id="chart-panel" role="dialog" aria-modal="true">
     <div class="chart-hd">
       <div><div class="chart-tk" id="ctk"></div><div class="chart-nm" id="cnm"></div></div>
       <div class="chart-meta" id="cmeta"></div>
@@ -170,6 +181,7 @@ border-radius:9px;padding:10px 13px;font-size:11px;color:var(--muted);margin:14p
     </div>
     <div id="cbody" style="padding:10px 14px 6px"></div>
     <div class="chart-note">日線 · SMA 20/50/200 · MACD(12,26,9) · 成交量<span style="opacity:.6"> — 數據為最新 120 個交易日</span></div>
+  </div>
   </div>
 
   <div class="note" id="note" style="display:none"></div>
@@ -352,7 +364,9 @@ function fullChart(ohlc, opts){
   for(let i=0;i<n;i+=stepT){
     const t = (ohlc.t||[])[i];
     if(!t) continue;
-    g += `<text x="${px(i).toFixed(1)}" y="${H-1}" fill="#64748b"
+    // 夾住文字，避免第一個/最後一個日期被切
+    const tx = Math.max(18, Math.min(W - SIDE - 18, px(i)));
+    g += `<text x="${tx.toFixed(1)}" y="${H-1}" fill="#64748b"
             font-size="8.5" text-anchor="middle">${t}</text>`;
   }
 
@@ -388,21 +402,48 @@ function openChart(ticker){
     `<span class="g g-${esc(String(r.grade||'?'))}" style="width:24px;height:24px;font-size:11px">${esc(String(r.grade||'?'))}</span>` +
     `<span style="font-size:12px;color:${col};font-weight:700">${(r.score||0).toFixed(0)} 分</span>` +
     `<span class="pc ${(r.pattern_count||0)>=20?'pc-3':(r.pattern_count||0)>=15?'pc-2':'pc-1'}">${r.pattern_count||0} 形態</span>`;
-  $('#cbody').innerHTML = fullChart(r.ohlc, {w: 900});
-  panel.style.display = 'block';
+  // 彈窗內按實際可用寬度畫圖（最少 640，最多 1080）
+  const avail = Math.max(640, Math.min(1080, (window.innerWidth||1200) - 100));
+  $('#cbody').innerHTML = fullChart(r.ohlc, {w: avail});
 
-  // 捲到圖表 + 高亮該行
+  const modal = $('#chart-modal');
+  if(modal){
+    modal.classList.add('on');
+    document.body.style.overflow = 'hidden';   // 鎖住背景捲動
+    panel.scrollTop = 0;
+  } else {
+    panel.style.display = 'block';
+  }
+
+  // 高亮該行
   document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.remove('row-on'));
   const tr = document.querySelector(`tbody tr[data-t="${ticker}"]`);
   if(tr) tr.classList.add('row-on');
-  panel.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 function closeChart(){
+  const modal = $('#chart-modal');
+  if(modal) modal.classList.remove('on');
   const panel = $('#chart-panel');
-  if(panel) panel.style.display = 'none';
+  if(panel) panel.style.display = '';   // 還原（modal 用 .on 控制顯示）
+  document.body.style.overflow = '';
   document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.remove('row-on'));
 }
+
+/* ESC 關閉 + 視窗大細改變時重畫 */
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') closeChart();
+});
+let _rzT;
+window.addEventListener('resize', function(){
+  const modal = $('#chart-modal');
+  if(!modal || !modal.classList.contains('on')) return;
+  clearTimeout(_rzT);
+  _rzT = setTimeout(function(){
+    const act = document.querySelector('tbody tr.row-on');
+    if(act) openChart(act.dataset.t);
+  }, 220);
+});
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-chart]');
