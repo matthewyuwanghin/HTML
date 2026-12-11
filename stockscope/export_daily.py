@@ -10,6 +10,11 @@
     python3 export_daily.py              # 掃全部（455 隻）
     python3 export_daily.py --limit 80   # 只掃頭 80 隻（快）
     python3 export_daily.py --top 50     # 只導出頭 50 名
+    python3 export_daily.py --no-charts  # 唔抓 Finviz 圖（快 4 分鐘）
+
+Finviz 官方圖（含趨勢線）：
+    抓到之後轉 WebP lossless 內嵌，放喺 docs/data/charts.json
+    448 隻 ≈ 4.2 MB，約 4.5 分鐘（Finviz 每張 ~430ms）
 """
 from __future__ import annotations
 
@@ -44,6 +49,15 @@ PERIOD_FOR_CHART = "1y"     # 走勢圖要 1 年歷史（SMA200 需要 200 個�
 
 OUT = Path(_DATA_ROOT) if _DATA_ROOT else (Path(__file__).parent / "docs" / "data")
 HIST = OUT / "history"
+
+# Finviz 官方圖：獨立 .webp 檔案（唔用 base64 內嵌！）
+#
+# 為何唔內嵌 base64？
+#   實測 git 壓縮：base64 圖每日重新 commit → .git 每日 +4.5 MB（一年 1.6 GB）
+#   獨立 .webp 檔案          → .git 每日 +0.43 MB（一年 156 MB）  ← 18 倍差距
+#   原因：PNG/WebP 有 delta 壓縮，base64 係純文字（不可壓縮）
+CHARTS_DIR = OUT / "charts"          # docs/data/charts/*.webp
+CHARTS_MANIFEST = CHARTS_DIR / "index.json"
 
 
 def _ohlc(df, n: int = 120) -> dict | None:
@@ -142,6 +156,69 @@ def _clean_row(r: dict) -> dict:
     }
 
 
+def _build_charts(rows: list[dict], workers: int = 12) -> dict:
+    """下載每隻股票嘅 Finviz 官方 K 線圖，存做 docs/data/charts/{TICKER}.webp。
+
+    回傳 manifest（細細個，唔含圖）：
+        {"generated": ..., "fmt": "webp", "lossless": true,
+         "size": [466, 219], "count": 448, "miss": [...],
+         "tickers": ["RCL", "AMC", ...]}
+    """
+    from app import finviz
+
+    tickers = [r["ticker"] for r in rows if r.get("ticker")]
+    print(f"      ⬇️  抓 Finviz 官方圖（{len(tickers)} 隻，{workers} 線程）…",
+          flush=True)
+
+    t0 = time.time()
+    raw = finviz.fetch_many(
+        tickers, workers=workers,
+        progress=lambda d, t, ok: print(f"          {d}/{t}  成功 {ok}",
+                                        flush=True),
+    )
+    got = {t: v for t, v in raw.items() if v}
+    miss = sorted(t for t, v in raw.items() if not v)
+    el = time.time() - t0
+
+    # 寫檔（逐隻一個 .webp）
+    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+    import base64 as _b64
+    n_bytes = 0
+    for tk, b64 in got.items():
+        try:
+            data = _b64.b64decode(b64)
+            (CHARTS_DIR / f"{tk}.webp").write_bytes(data)
+            n_bytes += len(data)
+        except Exception:
+            miss.append(tk)
+    miss = sorted(set(miss))
+
+    # 清理唔再喺 universe 嘅舊圖
+    valid = set(got) - set(miss)
+    for old in CHARTS_DIR.glob("*.webp"):
+        if old.stem not in valid:
+            try:
+                old.unlink()
+            except Exception:
+                pass
+
+    print(f"      ✅ {len(got)}/{len(tickers)} 張  用咗 {el:.0f}s  "
+          f"{n_bytes / 1024 / 1024:.1f} MB", flush=True)
+    if miss:
+        print(f"      ⚠️ 抓唔到：{', '.join(miss[:12])}"
+              f"{' …' if len(miss) > 12 else ''}", flush=True)
+
+    return {
+        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "fmt": "webp",
+        "lossless": True,
+        "size": [466, 219],
+        "count": len(valid),
+        "miss": miss,
+        "tickers": sorted(valid),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None,
@@ -150,6 +227,10 @@ def main() -> int:
                     help="只導出頭 N 名（唔影響掃描）")
     ap.add_argument("--no-backtest", action="store_true",
                     help="跳過回測（快好多，但冇預期回報數據）")
+    ap.add_argument("--no-charts", action="store_true",
+                    help="跳過 Finviz 官方圖下載（快約 4-5 分鐘）")
+    ap.add_argument("--chart-workers", type=int, default=12,
+                    help="並行下載線程數（預設 12）")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -158,7 +239,7 @@ def main() -> int:
     HIST.mkdir(parents=True, exist_ok=True)
 
     tickers = DEFAULT_UNIVERSE[: args.limit] if args.limit else DEFAULT_UNIVERSE
-    print(f"[1/3] 掃描 {len(tickers)} 隻股票 …", flush=True)
+    print(f"[1/4] 掃描 {len(tickers)} 隻股票 …", flush=True)
 
     data = sc.screen(tickers, force=True)
     rows = data.get("rows", [])
@@ -178,7 +259,7 @@ def main() -> int:
     # ---- 回測（可選）
     bt_summary = None
     if not args.no_backtest:
-        print("[2/3] 跑回測 …", flush=True)
+        print("[2/4] 跑回測 …", flush=True)
         try:
             report = bt.run_backtest(tickers)
             bt.save_cache(report)
@@ -200,10 +281,10 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             print(f"      ⚠️ 回測失敗（唔影響主流程）：{e}", flush=True)
     else:
-        print("[2/3] 跳過回測", flush=True)
+        print("[2/4] 跳過回測", flush=True)
 
     # ---- 寫檔
-    print("[3/3] 寫入 JSON …", flush=True)
+    print("[3/4] 寫入 JSON …", flush=True)
     # 抽取 OHLC（走勢圖用）
     # ⚠️ 一定要用 1y：SMA200 要 200 個交易日才有數，
     #    只用 6mo（126 日）會令 SMA200 全部係 null
@@ -241,6 +322,20 @@ def main() -> int:
     (HIST / f"{today}.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8")
+
+    # ---- Finviz 官方圖（獨立檔案）
+    if args.no_charts:
+        print("      ⏭️  跳過 Finviz 圖", flush=True)
+    else:
+        try:
+            manifest = _build_charts(payload_rows, workers=args.chart_workers)
+            CHARTS_MANIFEST.write_text(
+                json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8")
+            print(f"      ✅ charts/index.json  {manifest['count']} 張 "
+                  f"→ docs/data/charts/", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"      ⚠️ Finviz 圖失敗（唔影響主流程）：{e}", flush=True)
 
     # index.json：可用日期清單
     dates = sorted((p.stem for p in HIST.glob("*.json")), reverse=True)

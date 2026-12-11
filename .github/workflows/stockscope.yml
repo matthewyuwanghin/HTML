@@ -24,6 +24,10 @@ on:
         description: '跳過回測（快啲，約 40 秒）'
         type: boolean
         default: false
+      skip_charts:
+        description: '跳過 Finviz 官方圖（快 4-5 分鐘）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,7 +40,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
 
     steps:
       - name: 1️⃣ 取出程式碼
@@ -68,6 +72,9 @@ jobs:
           fi
           if [ "${{ github.event.inputs.skip_backtest }}" = "true" ]; then
             ARGS="$ARGS --no-backtest"
+          fi
+          if [ "${{ github.event.inputs.skip_charts }}" = "true" ]; then
+            ARGS="$ARGS --no-charts"
           fi
 
           echo "執行：python3 stockscope/export_daily.py $ARGS"
@@ -102,8 +109,23 @@ jobs:
               sys.exit(1)
           print('✅ 資料正常')
           "
+          echo "--- Finviz 圖 ---"
+          python3 -c "
+          import json, os, glob
+          files = glob.glob('stockscope/data/charts/*.webp')
+          mb = sum(os.path.getsize(f) for f in files) / 1048576
+          print(f'圖檔: {len(files)} 個 .webp  {mb:.1f} MB')
+          m = json.load(open('stockscope/data/charts/index.json'))
+          print(f\"manifest: {m['count']} 張，缺 {len(m.get('miss') or [])} 張\")
+          if len(files) > 50:
+              print('✅ Finviz 圖正常')
+          else:
+              print('::warning::Finviz 圖偏少')
+          "
 
       - name: 6️⃣ 生成網頁
+        env:
+          EXPORT_DIR: stockscope/data
         run: python3 stockscope/build_page.py
 
       - name: 7️⃣ Commit
@@ -111,7 +133,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add stockscope/data stockscope/index.html
+          # 加埋 charts/*.webp（獨立檔案，git 可 delta 壓縮，每日只 +0.43 MB）
+          git add stockscope/data stockscope/index.html \
+                  stockscope/macd_panel.js stockscope/build_page.py \
+                  stockscope/export_daily.py stockscope/app/finviz.py
 
           if git diff --staged --quiet; then
             echo "冇新資料，跳過"

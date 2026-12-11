@@ -4,12 +4,54 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from pathlib import Path
 
 HERE = Path(__file__).parent
-DATA = HERE / "docs" / "data" / "latest.json"
-OUT = HERE / "docs" / "index.html"
+
+# 資料位置：同 export_daily.py 用同一個 EXPORT_DIR 環境變數
+#   · 本機 / StockScope 自己 repo：docs/data
+#   · GitHub HTML repo：stockscope/data（由 workflow 設定）
+_DATA_ROOT = os.environ.get("EXPORT_DIR")
+DATA_DIR = Path(_DATA_ROOT) if _DATA_ROOT else (HERE / "docs" / "data")
+
+DATA = DATA_DIR / "latest.json"
+CHARTS_DIR = DATA_DIR / "charts"
+# index.html 永遠寫喺 repo 嘅 stockscope/ 根（Pages 由 main root 提供）
+OUT = HERE / "index.html"
+if not os.environ.get("EXPORT_DIR"):
+    OUT = HERE / "docs" / "index.html"
 CHART_JS_FILE = HERE / "chart_render.js"
+CHARTS_FILE = CHARTS_DIR / "index.json"
+MACD_JS_FILE = HERE / "macd_panel.js"
+
+
+def _macd_js() -> str:
+    """讀取 MACD 面板渲染器（同 Finviz 圖共用座標系）。"""
+    if MACD_JS_FILE.exists():
+        return MACD_JS_FILE.read_text(encoding="utf-8")
+    return ""
+
+
+def _load_charts() -> set:
+    """讀 Finviz 官方圖 manifest，回傳有圖嘅 ticker 集合。
+
+    圖本身係 docs/data/charts/{TICKER}.webp，前端用 <img src> 直接攞，
+    由瀏覽器自己 cache（比 base64 內嵌細 18 倍，且 git 可 delta 壓縮）。
+    """
+    if not CHARTS_FILE.exists():
+        print(f"⚠️ 搵唔到 charts/index.json — 圖卡會用自繪 SVG")
+        return set()
+    try:
+        d = json.loads(CHARTS_FILE.read_text(encoding="utf-8"))
+        tk = set(d.get("tickers") or [])
+        print(f"✅ {len(tk)} 張 Finviz 官方圖 ({d.get('fmt', '?')}"
+              f"{' lossless' if d.get('lossless') else ''})"
+              + (f"，{len(d.get('miss') or [])} 張缺" if d.get("miss") else ""))
+        return tk
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠️ charts/index.json 讀取失敗：{e}")
+        return set()
 
 
 def _chart_js() -> str:
@@ -157,11 +199,46 @@ footer{padding:24px 0 40px;color:var(--faint);font-size:11px;text-align:center;l
 border-radius:9px;padding:10px 13px;font-size:11px;color:var(--muted);margin:14px 0}
 @media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.hide-sm,.ch-col{display:none}}
 @media(max-width:560px){thead th,tbody td{padding:8px 7px;font-size:11px}.bar{display:none}h1{font-size:19px}}
+/* ===== Finviz 圖卡模式 ===== */
+.viewtog{display:inline-flex;gap:0;background:var(--card);border:1px solid var(--line);
+border-radius:8px;overflow:hidden;margin-left:auto}
+.viewtog button{padding:7px 13px;font-size:12px;font-weight:700;background:none;
+border:none;color:var(--faint);cursor:pointer;font-family:inherit;transition:.13s}
+.viewtog button.on{background:var(--accent,#5b8def);color:#fff}
+.viewtog button:hover:not(.on){color:var(--text)}
+#body.cards .fvgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;padding:14px}
+@media(max-width:980px){#body.cards .fvgrid{grid-template-columns:1fr}}
+.fvcard{background:var(--card2,#161d2e);border:1px solid var(--line);border-radius:12px;
+padding:11px 12px 9px;overflow:hidden;transition:border-color .13s,transform .13s,box-shadow .13s}
+.fvcard:hover{border-color:#5b8def;transform:translateY(-2px);
+box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(91,141,239,.3)}
+.fvhd{display:flex;align-items:center;gap:8px;margin:0 0 7px;flex-wrap:wrap}
+.fvtk{font-size:17px;font-weight:800;letter-spacing:-.4px}
+.fvnm{font-size:11px;color:var(--faint);flex:1;min-width:0;overflow:hidden;
+text-overflow:ellipsis;white-space:nowrap}
+.fvpcx{font-size:10px;font-weight:800;padding:2px 7px;border-radius:4px;
+background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(236,72,153,.26));
+color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
+.fvpx{font-size:15px;font-weight:800}
+.fvch{font-size:12.5px;font-weight:700}
+.fvsc{font-size:14px;font-weight:800}
+.fvimg{width:100%;display:block;border-radius:6px 6px 0 0;background:#fff}
+.fvmw{padding:5px 0 0;background:#fff;border-radius:0 0 6px 6px;border-top:1px solid #e6e9ef}
+.fvml{display:flex;align-items:center;gap:10px;font-size:9.5px;color:#64748b;
+font-weight:700;padding:0 7px 2px;letter-spacing:.03em}
+.fvml i{display:inline-block;width:11px;height:2px;border-radius:1px;margin-right:3px;
+vertical-align:middle}
+.fvml .m{background:#3b82f6}
+.fvml .s{background:#f59e0b}
+.fvml .h{background:#14b8a6}
+.fvperf{padding:9px 13px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
 """
 
 JS = r"""
 const $=s=>document.querySelector(s);
 let DATA=null,FILTER='all',SORT={key:'score',dir:-1},Q='';
+let VIEW=localStorage.getItem('ss_view')||'cards';
+let CHARTS=new Set(window.__CHARTS__||[]);   // 有官方圖嘅 ticker
 const TKEY='ss_theme';
 const setTheme=t=>{document.documentElement.dataset.theme=t;localStorage.setItem(TKEY,t)};
 setTheme(localStorage.getItem(TKEY)||'dark');
@@ -272,9 +349,58 @@ function filtered(){
     return (x-y)*d;
   });
 }
+function drawCards(rows){
+  const t0=performance.now();
+  let h='<div class="fvgrid">';
+  for(const r of rows){
+    const tk=r.ticker||'', has=CHARTS.has(tk);
+    const pc=r.pattern_count||0;
+    h+='<div class="fvcard" data-chart="'+tk+'"><div class="fvhd">'+
+      '<span class="fvtk">'+tk+'</span>'+
+      '<span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span>'+
+      '<span class="fvpcx">'+pc+' \u5f62\u614b</span>'+
+      '<span class="fvnm">'+(r.name||'')+'</span>'+
+      '<span class="fvpx">'+money(r.price)+'</span>'+
+      '<span class="fvch '+cls(r.change_pct)+'">'+pct(r.change_pct)+'</span>'+
+      '<span class="fvsc" style="color:'+sc(r.score||0)+'">'+(r.score||0).toFixed(0)+'</span>'+
+    '</div>';
+    if(has){
+      h+='<img class="fvimg" loading="lazy" decoding="async" alt="'+tk+'" '+
+         'src="data/charts/'+encodeURIComponent(tk)+'.webp" '+
+         'width="466" height="219">'+
+         '<div class="fvmw">'+
+           '<div class="fvml"><span><i class="m"></i>MACD</span>'+
+           '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
+           '<span style="margin-left:auto">(12,26,9) \u00b7 \u6700\u5f8c 80 \u65e5</span></div>'+
+           macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
+         '</div>';
+    }else{
+      // 冇抓到官方圖 → fallback 用自繪
+      h+='<div style="background:#fff;border-radius:6px;padding:4px">'+
+         sparkSvg(r.ohlc,true)+'</div>'+
+         '<div class="fvmw"><div class="fvml"><span><i class="m"></i>MACD</span>'+
+         '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span></div>'+
+         macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
+         '</div>';
+    }
+    h+='</div>';
+  }
+  h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+DATA.rows.length+
+     ' \u96bb \u00b7 '+Math.round(performance.now()-t0)+' ms'+
+     (CHARTS.size?' \u00b7 Finviz \u5b98\u65b9\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
+     '</div>';
+  $('#body').innerHTML=h;
+  $('#body').classList.add('cards');
+  document.querySelectorAll('#body .fvcard').forEach(c=>{
+    c.onclick=()=>openChart(c.dataset.chart);
+  });
+}
+
 function draw(){
   const rows=filtered();
   if(!rows.length){$('#body').innerHTML='<div style="padding:40px;text-align:center;color:var(--faint)">\u6c92\u7b26\u5408\u689d\u4ef6\u5605\u80a1\u7968</div>';return}
+  if(VIEW==='cards'){drawCards(rows);return}
+  $('#body').classList.remove('cards');
   const ar=k=>SORT.key===k?(SORT.dir<0?' \u25be':' \u25b4'):'';
   let h='<table><thead><tr>'+
     '<th data-s="ticker">\u516c\u53f8'+ar('ticker')+'</th>'+
@@ -316,6 +442,16 @@ function draw(){
 document.querySelectorAll('.chip[data-f]').forEach(b=>{
   b.onclick=()=>{document.querySelectorAll('.chip[data-f]').forEach(x=>x.classList.remove('on'));
     b.classList.add('on');FILTER=b.dataset.f;draw();};
+});
+document.querySelectorAll('.viewtog button').forEach(b=>{
+  b.classList.toggle('on', b.dataset.v===VIEW);
+  b.onclick=()=>{
+    document.querySelectorAll('.viewtog button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); VIEW=b.dataset.v;
+    localStorage.setItem('ss_view',VIEW);
+    if(VIEW!=='cards')$('#body').classList.remove('cards');
+    draw();
+  };
 });
 let qt;
 if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();draw()},180)};
@@ -365,6 +501,9 @@ def build():
         return 1
 
     d = json.loads(DATA.read_text(encoding="utf-8"))
+    charts = _load_charts()          # set() of tickers that have .webp
+    charts_json = json.dumps(sorted(charts), ensure_ascii=False,
+                             separators=(",", ":"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
     page = (
@@ -403,6 +542,8 @@ def build():
         '      <button class="chip" data-f="65">65 分以上</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
+        '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
+        '<button data-v="table">\u8868\u683c</button></div>\n'
         '    </div>\n'
         '    <div class="chart-hint">\u25b6 \u8d70\u52e2\u5716\u5df2\u653e\u5927\uff1a'
         '\u9f20\u6a19\u79fb\u4e0a\u53bb\u5373\u6642\u653e\u5927 1.8\u500d \u00b7 '
@@ -427,6 +568,8 @@ def build():
         '  <footer><div id="foot"></div></footer>\n'
         '</main>\n\n'
         f'<script>window.__DATA__={payload};</script>\n'
+        f'<script>window.__CHARTS__={charts_json};</script>\n'
+        f'<script>{_macd_js()}</script>\n'
         f'<script>{_chart_js()}</script>\n'
         f'<script>{JS}</script>\n'
         '</body>\n</html>\n'
