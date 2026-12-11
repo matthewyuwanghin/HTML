@@ -1,0 +1,2484 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockScope — 美股分析程式</title>
+<style>
+  :root{
+    --bg:#080d17; --bg2:#0b1220; --card:#0e1626; --card2:#111c30; --line:#1c2942;
+    --text:#e8eefb; --muted:#8b9bb4; --faint:#5b6b85;
+    --green:#22c55e; --red:#ef4444; --blue:#5b8def; --amber:#f59e0b; --purple:#a78bfa; --cyan:#38bdf8;
+  }
+  /* ---------- 淺色主題 ---------- */
+  html[data-theme="light"]{
+    --bg:#f5f7fb; --bg2:#eef2f8; --card:#ffffff; --card2:#f8fafc; --line:#dce4ef;
+    --text:#101828; --muted:#5a6b85; --faint:#8b9bb4;
+    --green:#16a34a; --red:#dc2626; --blue:#2563eb; --amber:#d97706; --purple:#7c3aed; --cyan:#0891b2;
+  }
+  html[data-theme="light"] body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(59,110,220,.07), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(139,92,246,.05), transparent 55%),
+      var(--bg);
+  }
+  html[data-theme="light"] .topbar{background:rgba(255,255,255,.86)}
+  html[data-theme="light"] .card,html[data-theme="light"] .stat{box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  html[data-theme="light"] .pcard{background:#fff}
+  html[data-theme="light"] .heat-cell{color:#101828}
+  html[data-theme="light"] #tip{background:rgba(255,255,255,.99);border-color:rgba(37,99,235,.24);
+    color:#243247; box-shadow:0 12px 34px rgba(16,24,40,.16)}
+  html[data-theme="light"] #tip b{color:#2563eb}
+  html[data-theme="light"] .modal{background:#fff}
+  html[data-theme="light"] .modal-bg{background:rgba(16,24,40,.4)}
+  html[data-theme="light"] .pat-chart{background:rgba(37,99,235,.10); color:#1d4ed8}
+  html[data-theme="light"] .pat-ma{background:rgba(8,145,178,.12); color:#0e7490}
+  html[data-theme="light"] .pat-momentum{background:rgba(217,119,6,.13); color:#b45309}
+  html[data-theme="light"] .pat-trend{background:rgba(22,163,74,.12); color:#15803d}
+  html[data-theme="light"] .pat-volume{background:rgba(219,39,119,.11); color:#be185d}
+  html[data-theme="light"] .pat-volatility{background:rgba(124,58,237,.11); color:#6d28d9}
+  html[data-theme="light"] .pat-candle{background:rgba(220,38,38,.10); color:#b91c1c}
+  html[data-theme="light"] .pat-breakout{background:rgba(13,148,136,.12); color:#0f766e}
+  html[data-theme="light"] .pat-trend_simple,html[data-theme="light"] .pat-other{background:rgba(100,116,139,.12); color:#475569}
+  html[data-theme="light"] .pcount-hot{background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(219,39,119,.15)); color:#7c3aed}
+  html[data-theme="light"] .grade.A{background:rgba(22,163,74,.14)}
+  html[data-theme="light"] .chip-btn{background:rgba(16,24,40,.045)}
+  html[data-theme="light"] .view-toggle{background:rgba(16,24,40,.05)}
+  html[data-theme="light"] table thead th{background:rgba(255,255,255,.92)}
+  html[data-theme="light"] tr[data-t]:hover{background:rgba(37,99,235,.055)}
+  html[data-theme="light"] .mini-search{background:rgba(16,24,40,.04)}
+  html[data-theme="light"] .f-input{color:#101828}
+  html[data-theme="light"] .hint,html[data-theme="light"] .heat-count{color:#5a6b85}
+
+  *{box-sizing:border-box; margin:0; padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(59,110,220,.16), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(139,92,246,.10), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    font-size:14px; line-height:1.5; min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit; text-decoration:none}
+  button{font-family:inherit}
+  .wrap{max-width:1240px; margin:0 auto; padding:0 22px}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:50;
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    background:rgba(8,13,23,.82); border-bottom:1px solid var(--line);
+  }
+  .topbar-in{display:flex; align-items:center; gap:16px; height:62px}
+  .brand{display:flex; align-items:center; gap:10px; cursor:pointer; flex-shrink:0}
+  .brand-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex;align-items:center;justify-content:center; box-shadow:0 4px 16px rgba(59,130,246,.35)}
+  .brand-name{font-weight:700; font-size:16px; letter-spacing:-.2px}
+  .brand-name span{color:var(--cyan)}
+  .brand-tag{font-size:11px;color:var(--faint); border-left:1px solid var(--line); padding-left:12px; margin-left:2px}
+  .search{position:relative; margin-left:auto; width:min(420px, 46vw)}
+  .search input{
+    width:100%; height:38px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card); color:var(--text); padding:0 14px 0 36px; font-size:13.5px; outline:none;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  .search input:focus{border-color:#31538f; box-shadow:0 0 0 3px rgba(91,141,239,.15)}
+  .search input::placeholder{color:var(--faint)}
+  .search-ic{position:absolute; left:12px; top:11px; opacity:.5}
+  .search-drop{
+    position:absolute; top:44px; left:0; right:0; background:var(--card2);
+    border:1px solid var(--line); border-radius:12px; overflow:hidden;
+    box-shadow:0 20px 50px rgba(0,0,0,.55); display:none;
+  }
+  .search-drop.open{display:block}
+  .sd-item{display:flex; align-items:center; gap:10px; padding:9px 14px; cursor:pointer; font-size:13px}
+  .sd-item:hover{background:rgba(91,141,239,.12)}
+  .sd-sym{font-weight:700; min-width:64px}
+  .sd-name{color:var(--muted); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .sd-ex{color:var(--faint); font-size:11px}
+  .icon-btn{
+    width:38px; height:38px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card); color:var(--muted); cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:.15s; flex-shrink:0;
+  }
+  .icon-btn:hover{color:var(--text); border-color:#31538f; background:var(--card2)}
+  .icon-btn.spin svg{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- generic ---------- */
+  main{padding:26px 0 60px}
+  .card{background:linear-gradient(180deg,var(--card),var(--bg2)); border:1px solid var(--line); border-radius:16px}
+  .card-h{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px 0}
+  .card-t{font-size:13px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:var(--muted)}
+  .card-sub{font-size:12px; color:var(--faint)}
+  .muted{color:var(--muted)} .faint{color:var(--faint)}
+  .up{color:var(--green)} .down{color:var(--red)}
+  .pill{display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:99px; font-size:11.5px; font-weight:600; border:1px solid transparent}
+  .pill-good{background:rgba(34,197,94,.12); color:#4ade80; border-color:rgba(34,197,94,.25)}
+  .pill-bad{background:rgba(239,68,68,.12); color:#f87171; border-color:rgba(239,68,68,.25)}
+  .pill-warn{background:rgba(245,158,11,.12); color:#fbbf24; border-color:rgba(245,158,11,.25)}
+  .pill-neutral{background:rgba(139,155,180,.10); color:var(--muted); border-color:rgba(139,155,180,.2)}
+  .pill-blue{background:rgba(91,141,239,.12); color:#93b4f5; border-color:rgba(91,141,239,.28)}
+  .spinner{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--blue);animation:spin .7s linear infinite;margin:0 auto}
+  .loading-pad{padding:70px 0; text-align:center; color:var(--muted); font-size:13px}
+  .loading-pad .spinner{margin-bottom:14px}
+
+  /* ---------- screener ---------- */
+  .hero{display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:20px; flex-wrap:wrap}
+  .hero h1{font-size:24px; letter-spacing:-.4px; font-weight:700}
+  .hero p{color:var(--muted); font-size:13px; margin-top:3px}
+  .hero-meta{text-align:right; font-size:12px; color:var(--faint)}
+  .live{display:inline-flex; align-items:center; gap:6px; color:#4ade80; font-weight:600; font-size:12px}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18); animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  .stats-row{display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:18px}
+  .stat{background:linear-gradient(180deg,var(--card),var(--bg2)); border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+  .stat-k{font-size:11.5px; color:var(--faint); text-transform:uppercase; letter-spacing:.05em; font-weight:600}
+  .stat-v{font-size:21px; font-weight:700; margin-top:3px; letter-spacing:-.3px}
+  .stat-s{font-size:11.5px; color:var(--muted); margin-top:1px}
+
+  .table-card{overflow:hidden}
+  .table-scroll{max-height:none; overflow-y:visible}
+  .table-scroll thead th{position:sticky; top:0; z-index:2; backdrop-filter:blur(8px)}
+  table{width:100%; border-collapse:collapse}
+  thead th{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--faint);
+    font-weight:650; text-align:right; padding:12px 14px; border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.015); white-space:nowrap;
+  }
+  thead th:first-child{text-align:left; padding-left:20px}
+  thead th.tleft{text-align:left}
+  tbody td{padding:12px 14px; border-bottom:1px solid rgba(28,41,66,.55); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums}
+  tbody td:first-child{text-align:left; padding-left:20px}
+  tbody tr{cursor:pointer; transition:background .12s}
+  tbody tr:hover{background:rgba(91,141,239,.07)}
+  tbody tr:last-child td{border-bottom:none}
+  .rank{color:var(--faint); font-size:12px; width:26px; display:inline-block}
+  .tk{display:flex; align-items:center; gap:11px}
+  .tk-sym{font-weight:750; font-size:14px; letter-spacing:.2px}
+  .tk-name{font-size:11.5px; color:var(--faint); max-width:190px; overflow:hidden; text-overflow:ellipsis}
+  .price-cell{font-weight:600}
+  .spark{display:block; margin-left:auto}
+  .score-wrap{display:flex; align-items:center; justify-content:flex-end; gap:9px}
+  .score-n{font-weight:700; font-variant-numeric:tabular-nums}
+  .mini-bar{width:54px; height:5px; border-radius:99px; background:#1a2740; overflow:hidden}
+  .mini-bar i{display:block; height:100%; border-radius:99px}
+  .grade{width:24px; height:24px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:12px}
+  .gA{background:rgba(34,197,94,.16); color:#4ade80; border:1px solid rgba(34,197,94,.35)}
+  .gB{background:rgba(16,185,129,.14); color:#34d399; border:1px solid rgba(16,185,129,.3)}
+  .gC{background:rgba(245,158,11,.14); color:#fbbf24; border:1px solid rgba(245,158,11,.3)}
+  .gD{background:rgba(249,115,22,.14); color:#fb923c; border:1px solid rgba(249,115,22,.3)}
+  .gF{background:rgba(239,68,68,.14); color:#f87171; border:1px solid rgba(239,68,68,.3)}
+  .table-note{padding:10px 20px 14px; font-size:11.5px; color:var(--faint)}
+
+  /* ---------- filter bar ---------- */
+  .filters{display:flex; align-items:center; gap:10px; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap}
+  .chips{display:flex; gap:6px; flex-wrap:wrap}
+  .chip-btn{padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:transparent;
+    color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:.14s; white-space:nowrap}
+  .chip-btn:hover{border-color:#31538f; color:var(--text)}
+  .chip-btn.on{background:rgba(91,141,239,.16); border-color:rgba(91,141,239,.5); color:#9dbcfb}
+  .f-spacer{margin-left:auto}
+  .f-input{height:32px; border-radius:8px; border:1px solid var(--line); background:var(--card2);
+    color:var(--text); padding:0 10px; font-size:12.5px; outline:none; font-family:inherit}
+  .f-input:focus{border-color:#31538f}
+  .mini-search{position:relative; display:flex; align-items:center}
+  .mini-search svg{position:absolute; left:9px; opacity:.45; pointer-events:none}
+  .mini-search .f-input{padding-left:29px; width:170px}
+  .sortable{cursor:pointer; user-select:none; transition:color .12s}
+  .sortable:hover{color:#9dbcfb}
+  .sort-arrow{font-size:9px; opacity:.7; margin-left:2px}
+  .row-count{font-size:11.5px; color:var(--faint); font-weight:600}
+
+  /* ---------- pattern scan ---------- */
+  .pat-tags{display:flex; flex-wrap:wrap; gap:4px; max-width:640px}
+  .pat{font-size:10.5px; padding:2px 7px; border-radius:5px; white-space:nowrap; font-weight:600}
+  .pat-chart{background:rgba(91,141,239,.14); color:#93b4f5}
+  .pat-ma{background:rgba(56,189,248,.14); color:#7dd3fc}
+  .pat-momentum{background:rgba(245,158,11,.14); color:#fbbf24}
+  .pat-trend{background:rgba(34,197,94,.13); color:#4ade80}
+  .pat-volume{background:rgba(236,72,153,.13); color:#f472b6}
+  .pat-volatility{background:rgba(168,85,247,.14); color:#c4b5fd}
+  .pat-candle{background:rgba(239,68,68,.13); color:#f87171}
+  .pat-breakout{background:rgba(20,184,166,.14); color:#5eead4}
+  .pat-trend_simple{background:rgba(100,116,139,.16); color:#94a3b8}
+  .pat-other{background:rgba(100,116,139,.16); color:#94a3b8}
+  .strength{display:inline-flex; align-items:center; gap:4px; font-weight:800; font-size:13px}
+  .legend-row{display:flex; gap:6px; flex-wrap:wrap; padding:10px 20px; border-bottom:1px solid var(--line); background:rgba(255,255,255,.012)}
+  .legend-row span{font-size:10.5px; padding:2px 8px; border-radius:5px; font-weight:600}
+
+  /* ---------- 形態數量徽章 ---------- */
+  .pcount{display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:800;
+    padding:2px 7px; border-radius:6px; font-variant-numeric:tabular-nums; letter-spacing:-.2px;
+    position:relative}   /* ← 必需：::after 用 absolute inset:0，冇 relative 會爆到成個 body */
+  .pcount-0{background:rgba(100,116,139,.13); color:#64748b}
+  .pcount-1{background:rgba(56,189,248,.13); color:#7dd3fc}
+  .pcount-2{background:rgba(34,197,94,.15); color:#4ade80}
+  .pcount-3{background:rgba(168,85,247,.17); color:#c4b5fd}
+  .pcount-hot{background:linear-gradient(135deg,rgba(168,85,247,.30),rgba(236,72,153,.26)); color:#e879f9;
+    box-shadow:0 0 0 1px rgba(168,85,247,.36) inset}
+  .pcount-hot::after{content:''; position:absolute; inset:0; border-radius:6px;
+    box-shadow:0 0 12px rgba(168,85,247,.30); pointer-events:none;
+    max-width:100%; max-height:100%; overflow:hidden}   /* 雙重保險：防止光暈外溢 */
+  .pcount svg{opacity:.75}
+
+  /* ---------- 視圖切換 ---------- */
+  .view-toggle{display:flex; gap:0; background:rgba(255,255,255,.045); border-radius:8px; padding:2px}
+  .view-toggle button{background:none; border:none; color:var(--faint); padding:5px 10px; border-radius:6px;
+    cursor:pointer; font-size:11.5px; font-weight:600; font-family:inherit; display:flex; align-items:center; gap:5px;
+    transition:.14s}
+  .view-toggle button:hover{color:var(--text)}
+  .view-toggle button.on{background:rgba(91,141,239,.2); color:#93b4f5}
+
+  /* ---------- 卡片格視圖 ---------- */
+  .pattern-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:13px; padding:14px 20px 18px}
+  .pcard{background:rgba(255,255,255,.026); border:1px solid var(--line); border-radius:11px;
+    padding:13px 14px; cursor:pointer; transition:.16s; position:relative; overflow:hidden}
+  .pcard:hover{background:rgba(91,141,239,.075); border-color:rgba(91,141,239,.4); transform:translateY(-1px)}
+  .pcard.top{border-color:rgba(168,85,247,.34); background:rgba(168,85,247,.045)}
+  .pcard-h{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:9px}
+  .pcard-sym{font-size:14px; font-weight:800; letter-spacing:-.2px}
+  .pcard-name{font-size:10.5px; color:var(--faint); margin-top:1px; max-width:190px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pcard-price{text-align:right; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums}
+  .pcard-chg{font-size:10.5px; font-weight:600; margin-top:1px}
+  .pcard-tags{display:flex; flex-wrap:wrap; gap:4px; margin-bottom:9px; min-height:22px}
+  .pcard-tags .pat{font-size:10px; padding:2px 6px}
+  .pcard-foot{display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding-top:8px; border-top:1px solid rgba(255,255,255,.055)}
+  .pcard-groups{display:flex; gap:3px; flex-wrap:wrap}
+  .gdot{width:7px; height:7px; border-radius:2px; transition:.12s}
+  .pcard:hover .gdot{transform:scaleY(1.5)}
+  .pcard-score{display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--faint); font-weight:600}
+
+  /* ---------- K 線縮圖 ---------- */
+  .candles{display:block; width:118px; height:46px; opacity:.94}
+  .pcard:hover .candles{opacity:1}
+  .pcard-chart{display:flex; justify-content:center; padding:2px 0 8px}
+
+  /* ---------- 共振分數 ---------- */
+  .reso{display:flex; align-items:center; gap:6px}
+  .reso-bars{display:flex; gap:2px}
+  .reso-bars i{width:3.5px; height:11px; border-radius:1.5px; background:rgba(255,255,255,.10)}
+  .reso-bars i.on{background:var(--rc,#4ade80)}
+  .reso-n{font-size:11px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.3px}
+  .reso-strong{color:#c4b5fd}
+  .reso-medium{color:#4ade80}
+  .reso-weak{color:#fbbf24}
+  .reso-none{color:#64748b}
+  .reso-badge{font-size:9px; font-weight:800; padding:1.5px 5px; border-radius:4px; letter-spacing:.02em}
+  .reso-badge.strong{background:rgba(168,85,247,.20); color:#d8b4fe}
+  .reso-badge.medium{background:rgba(34,197,94,.17); color:#4ade80}
+  .reso-badge.weak{background:rgba(245,158,11,.15); color:#fbbf24}
+  .reso-badge.none{background:rgba(100,116,139,.14); color:#94a3b8}
+
+  /* ---------- 形態 tooltip ---------- */
+  .pat{cursor:help; position:relative}
+  #tip{position:fixed; z-index:99; max-width:290px; padding:9px 11px; border-radius:9px;
+    background:rgba(12,18,32,.98); border:1px solid rgba(91,141,239,.4);
+    box-shadow:0 12px 34px rgba(0,0,0,.6); font-size:11.5px; line-height:1.65; color:#cbd5e1;
+    pointer-events:none; opacity:0; transition:opacity .12s; backdrop-filter:blur(10px)}
+  #tip.show{opacity:1}
+  #tip b{display:block; color:#93b4f5; font-size:12px; margin-bottom:3px; font-weight:700}
+  #tip .tip-g{display:inline-block; font-size:9px; font-weight:700; padding:1px 5px; border-radius:4px;
+    margin-bottom:5px; background:rgba(91,141,239,.18); color:#93b4f5}
+
+  /* ---------- 行業熱力圖 ---------- */
+  .heat-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:11px; padding:14px 20px 18px}
+  .heat-cell{border-radius:10px; padding:13px 14px; cursor:pointer; transition:.16s; border:1px solid transparent;
+    position:relative; overflow:hidden}
+  .heat-cell:hover{transform:translateY(-2px); border-color:rgba(255,255,255,.22)}
+  .heat-name{font-size:13px; font-weight:800; letter-spacing:-.2px; margin-bottom:2px}
+  .heat-count{font-size:10px; opacity:.62; font-weight:600}
+  .heat-metrics{display:flex; flex-direction:column; gap:3px; margin-top:9px; font-size:10.5px; font-weight:600}
+  .heat-row{display:flex; justify-content:space-between; align-items:center; gap:6px}
+  .heat-row span:first-child{opacity:.62}
+  .heat-bar{height:3px; border-radius:2px; background:rgba(255,255,255,.14); overflow:hidden; margin-top:7px}
+  .heat-bar i{display:block; height:100%; border-radius:2px}
+
+  /* ---------- 回測表 ---------- */
+  .bt-grade{display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px;
+    border-radius:6px; font-size:11px; font-weight:800}
+  .gA{background:rgba(34,197,94,.2); color:#4ade80}
+  .gB{background:rgba(56,189,248,.18); color:#7dd3fc}
+  .gC{background:rgba(245,158,11,.16); color:#fbbf24}
+  .gD{background:rgba(239,68,68,.16); color:#f87171}
+  .gQ{background:rgba(100,116,139,.16); color:#94a3b8}
+  .winbar{display:inline-block; width:44px; height:4px; border-radius:2px; background:rgba(255,255,255,.1);
+    vertical-align:middle; margin-right:5px; overflow:hidden}
+  .winbar i{display:block; height:100%; background:linear-gradient(90deg,#22c55e,#4ade80)}
+
+  /* ---------- 自選 / 警示 ---------- */
+  .wcard{background:rgba(255,255,255,.026); border:1px solid var(--line); border-radius:11px;
+    padding:13px 15px; margin-bottom:11px; transition:.15s}
+  .wcard:hover{border-color:rgba(91,141,239,.34); background:rgba(91,141,239,.05)}
+  .wcard.trig{border-color:rgba(34,197,94,.42); background:rgba(34,197,94,.06)}
+  .wcard-h{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px}
+  .wtag{font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:5px}
+  .wtag.trig{background:rgba(34,197,94,.2); color:#4ade80}
+  .wtag.partial{background:rgba(245,158,11,.18); color:#fbbf24}
+  .wtag.waiting{background:rgba(100,116,139,.16); color:#94a3b8}
+  .rule-chips{display:flex; flex-wrap:wrap; gap:5px}
+  .rule-chip{font-size:10.5px; padding:3px 8px; border-radius:6px; font-weight:600;
+    background:rgba(255,255,255,.05); color:var(--muted); display:flex; align-items:center; gap:4px}
+  .rule-chip.hit{background:rgba(34,197,94,.15); color:#4ade80}
+  .rule-chip.miss{background:rgba(239,68,68,.1); color:#f87171}
+  .rule-chip button{background:none; border:none; color:inherit; cursor:pointer; opacity:.6;
+    font-size:13px; line-height:1; padding:0 0 0 2px}
+  .rule-chip button:hover{opacity:1}
+  .star{background:none; border:none; cursor:pointer; padding:2px; color:var(--faint);
+    display:flex; align-items:center; transition:.14s}
+  .star:hover{color:#fbbf24; transform:scale(1.12)}
+  .star.on{color:#fbbf24}
+  .modal-bg{position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:98;
+    display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(4px)}
+  .modal{background:#0f172a; border:1px solid var(--line); border-radius:14px; max-width:520px;
+    width:100%; max-height:82vh; overflow-y:auto; box-shadow:0 24px 64px rgba(0,0,0,.7)}
+  .modal-h{padding:16px 20px 12px; border-bottom:1px solid var(--line); display:flex;
+    align-items:center; justify-content:space-between}
+  .modal-b{padding:16px 20px 20px}
+  .fld{margin-bottom:12px}
+  .fld label{display:block; font-size:11px; font-weight:700; color:var(--muted); margin-bottom:5px}
+  .fld input[type=number]{width:100%; background:rgba(255,255,255,.05); border:1px solid var(--line);
+    border-radius:7px; padding:8px 11px; color:var(--text); font-size:13px; font-family:inherit}
+  .fld input[type=number]:focus{outline:none; border-color:rgba(91,141,239,.6)}
+  .fld .hint{font-size:10px; color:var(--faint); margin-top:4px}
+  .toggle-row{display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:8px 0; border-bottom:1px solid rgba(255,255,255,.05)}
+  .toggle-row:last-child{border-bottom:none}
+  .sw{width:34px; height:19px; border-radius:10px; background:rgba(255,255,255,.12); position:relative;
+    cursor:pointer; transition:.16s; flex-shrink:0}
+  .sw.on{background:rgba(34,197,94,.55)}
+  .sw::after{content:''; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%;
+    background:#fff; transition:.16s}
+  .sw.on::after{left:17px}
+
+  /* ---------- detail ---------- */
+  .back{display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:13px; cursor:pointer; margin-bottom:18px; padding:6px 10px 6px 4px; border-radius:8px; transition:.15s; border:none; background:none}
+  .back:hover{color:var(--text); background:rgba(91,141,239,.08)}
+  .stock-head{display:flex; align-items:flex-start; justify-content:space-between; gap:22px; flex-wrap:wrap; margin-bottom:22px}
+  .sh-left{display:flex; gap:16px; align-items:flex-start}
+  .logo-tile{
+    width:52px;height:52px;border-radius:14px; flex-shrink:0;
+    background:linear-gradient(135deg,rgba(59,130,246,.22),rgba(139,92,246,.22));
+    border:1px solid rgba(91,141,239,.3); display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:17px; color:#bcd0f7; letter-spacing:-.5px;
+  }
+  .sh-ticker{font-size:26px; font-weight:750; letter-spacing:-.4px; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .sh-name{color:var(--muted); font-size:13.5px; margin-top:1px}
+  .sh-chips{display:flex; gap:6px; margin-top:8px; flex-wrap:wrap}
+  .chip{font-size:11px; color:var(--muted); background:var(--card); border:1px solid var(--line); padding:2px 8px; border-radius:6px}
+  .sh-right{text-align:right; display:flex; align-items:center; gap:20px}
+  .px-big{font-size:32px; font-weight:750; letter-spacing:-.8px; font-variant-numeric:tabular-nums}
+  .px-change{font-size:13.5px; font-weight:600; margin-top:1px; font-variant-numeric:tabular-nums}
+  .ring-wrap{display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 16px 10px 12px}
+  .ring-txt .rl{font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; font-weight:650}
+  .ring-txt .rv{font-size:15px; font-weight:700}
+
+  .cols{display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start}
+  .stack{display:flex; flex-direction:column; gap:16px}
+
+  .chart-body{padding:6px 12px 4px}
+  .svg-chart{width:100%; height:auto; display:block}
+  .legend{display:flex; gap:14px; padding:2px 20px 12px; font-size:11px; color:var(--muted); flex-wrap:wrap}
+  .lg{display:inline-flex; align-items:center; gap:6px}
+  .lg i{width:14px;height:2.5px;border-radius:2px;display:inline-block}
+  .sub-label{padding:2px 20px 0; font-size:11px; color:var(--faint); font-weight:600; letter-spacing:.04em; text-transform:uppercase}
+
+  .verdict-card{padding:18px 20px}
+  .vc-top{display:flex; align-items:center; gap:14px; margin-bottom:14px}
+  .vc-grade{width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:800}
+  .vc-label{font-size:17px; font-weight:700}
+  .vc-score{font-size:12px; color:var(--muted)}
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px}
+  .split-box{background:rgba(255,255,255,.02); border:1px solid var(--line); border-radius:12px; padding:11px 13px}
+  .split-k{font-size:10px; color:var(--faint); text-transform:uppercase; letter-spacing:.04em; font-weight:650; display:flex; justify-content:space-between; gap:8px; white-space:nowrap}
+  .split-v{font-size:20px; font-weight:750; margin-top:2px}
+  .bar{height:6px;border-radius:99px;background:#182642; overflow:hidden; margin-top:8px}
+  .bar i{display:block;height:100%;border-radius:99px; transition:width .5s ease}
+  .kv{display:flex; justify-content:space-between; font-size:12.5px; padding:7px 0; border-bottom:1px dashed rgba(28,41,66,.8)}
+  .kv:last-child{border-bottom:none}
+  .kv .k{color:var(--muted)}
+  .kv .v{font-weight:600; font-variant-numeric:tabular-nums}
+
+  .range-bar{position:relative; height:8px; border-radius:99px; background:linear-gradient(90deg,#ef4444 0%,#f59e0b 35%,#84cc16 65%,#22c55e 100%); margin:16px 0 6px; opacity:.9}
+  .range-mark{position:absolute; top:-4px; width:3px; height:16px; border-radius:2px; background:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+  .range-lbls{display:flex; justify-content:space-between; font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .metrics-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:10px; padding:14px 20px 20px}
+  .metric{background:rgba(255,255,255,.02); border:1px solid var(--line); border-radius:11px; padding:10px 12px}
+  .metric-k{font-size:11px; color:var(--faint); display:flex; justify-content:space-between; gap:6px}
+  .metric-v{font-size:17px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums}
+  .metric-vt{font-size:11px; margin-top:1px}
+
+  .sig-row{display:flex; align-items:flex-start; gap:12px; padding:10px 20px; border-bottom:1px solid rgba(28,41,66,.55); font-size:13px}
+  .sig-row:last-child{border-bottom:none}
+  .sig-ic{width:22px;height:22px;border-radius:7px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; margin-top:1px}
+  .sig-name{font-weight:650; min-width:118px}
+  .sig-detail{color:var(--muted); flex:1; font-size:12.5px}
+  .sig-pts{font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; min-width:32px; text-align:right}
+
+  .ret-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:14px 20px 20px}
+  .ret{background:rgba(255,255,255,.02); border:1px solid var(--line); border-radius:11px; padding:10px 12px; text-align:center}
+  .ret-k{font-size:11px; color:var(--faint); font-weight:600}
+  .ret-v{font-size:15.5px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums}
+
+  .note{padding:12px 20px; font-size:12px; color:var(--faint); line-height:1.55}
+  .err-box{background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.3); color:#fca5a5; padding:13px 16px; border-radius:12px; font-size:13px; margin-bottom:16px}
+  footer{padding:10px 0 40px; text-align:center; color:var(--faint); font-size:11.5px; line-height:1.7}
+
+  @media(max-width:1000px){
+    .cols{grid-template-columns:1fr}
+    .stats-row{grid-template-columns:repeat(2,1fr)}
+    .hide-md{display:none}
+  }
+  @media(max-width:700px){
+    .metrics-grid{grid-template-columns:repeat(2,1fr); gap:8px; padding:12px 16px 16px}
+    .metric{padding:9px 10px}
+    .metric-v{font-size:15.5px}
+    .brand-tag{display:none}
+    .search{width:100%; order:3}
+    .topbar-in{height:auto; padding:10px 2px; flex-wrap:wrap; gap:6px}
+    .sh-right{align-items:flex-end; flex-direction:column; gap:8px}
+    .stats-row{grid-template-columns:repeat(2,1fr); gap:9px}
+    .ret-grid{grid-template-columns:repeat(2,1fr)}
+    .wrap{padding:0 14px}
+
+    /* 導航按鈕縮細，只顯示圖示 */
+    .icon-btn[id^="nav-"]{padding:0 9px !important; font-size:0 !important; width:38px !important;
+      height:38px !important; justify-content:center; gap:0 !important}
+    .icon-btn[id^="nav-"] svg{width:16px !important; height:16px !important}
+    #nav-theme{width:38px !important; height:38px !important}
+    #nav-watch #watch-badge{font-size:8px !important; padding:0 4px !important}
+
+    /* 卡片格：手機 2 欄緊湊版 */
+    .pattern-grid{grid-template-columns:repeat(2,1fr) !important; gap:8px !important; padding:10px 10px 14px !important}
+    .pcard{padding:9px 9px !important; border-radius:9px !important}
+    .pcard-sym{font-size:12px !important}
+    .pcard-name{font-size:9.5px !important; max-width:100% !important}
+    .pcard-chart{display:none}                     /* 手機唔顯示 K 線，慳位 */
+    .pcard-tags{gap:3px !important; margin-bottom:6px}
+    .pcard-tags .pat{font-size:9px !important; padding:1.5px 4.5px !important}
+    .pcard-foot{padding-top:6px; gap:4px; flex-wrap:wrap}
+    .pcard-price{font-size:11.5px !important}
+    .pcard-chg{font-size:9.5px !important}
+    .reso-bars i{width:2.5px !important; height:9px !important}
+    .reso-n{font-size:9.5px !important}
+
+    /* 熱力圖：2 欄 */
+    .heat-grid{grid-template-columns:repeat(2,1fr) !important; gap:8px !important; padding:10px !important}
+    .heat-name{font-size:12px !important}
+    .heat-metrics{font-size:9.5px !important}
+    .heat-count{font-size:9px !important}
+
+    /* 表格：隱藏次要欄 */
+    .hide-sm{display:none !important}
+    table{font-size:12px}
+    thead th{padding:8px 6px !important; font-size:10px !important}
+    td{padding:8px 6px !important}
+    .tk-name{font-size:10px !important; max-width:100px}
+
+    /* 詳情頁 */
+    .stock-head{flex-direction:column !important; gap:12px !important; align-items:flex-start !important}
+    .sh-right{flex-direction:row !important; align-items:center !important; width:100%;
+      justify-content:space-between}
+    .cols{gap:12px !important}
+    .chart-body{padding:10px 8px !important}
+    .bar-row,.kv{font-size:11.5px}
+
+    /* 篩選列：可橫向滑動 */
+    .filters{padding:10px 12px !important; gap:8px}
+    .chips{gap:5px; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
+      scrollbar-width:none; padding-bottom:2px}
+    .chips::-webkit-scrollbar{display:none}
+    .chip-btn{font-size:10.5px !important; padding:5px 9px !important; flex-shrink:0}
+    .mini-search{width:100%; order:99}
+
+    /* 自選卡 */
+    .wcard{padding:11px 12px !important}
+    .wcard-h{flex-wrap:wrap; gap:7px !important}
+    .rule-chip{font-size:9.5px !important}
+
+    /* 模態框全寬 */
+    .modal{border-radius:11px}
+    .modal-h{padding:13px 16px 10px !important}
+    .modal-b{padding:13px 16px 16px !important}
+
+    /* 圖表 SVG 縮放 */
+    .chart-body svg{max-width:100%; height:auto}
+
+    /* 頁尾 */
+    footer, .footer{font-size:10px !important; padding:18px 0 !important}
+  }
+
+  /* 超細螢幕（iPhone SE） */
+  @media(max-width:400px){
+    .pattern-grid{grid-template-columns:1fr !important}
+    .pcard-chart{display:block !important}       /* 單欄時可以顯示 K 線 */
+    .stats-row{grid-template-columns:1fr 1fr !important}
+    .heat-grid{grid-template-columns:1fr !important}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand" onclick="go('#/')">
+      <div class="brand-mark">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>
+        </svg>
+      </div>
+      <div class="brand-name">Stock<span>Scope</span></div>
+    </div>
+    <div class="brand-tag">美股分析</div>
+    <div class="search">
+      <svg class="search-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="text" placeholder="搜尋股票代號或公司名 — 例如 NVDA、蘋果…" autocomplete="off" spellcheck="false">
+      <div class="search-drop" id="qdrop"></div>
+    </div>
+    <button class="icon-btn" id="nav-patterns" title="技術形態掃描" style="width:auto;padding:0 12px;gap:6px;font-size:12.5px;font-weight:600">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+      形態
+    </button>
+    <button class="icon-btn" id="nav-market" title="行業熱力圖" style="width:auto;padding:0 12px;gap:6px;font-size:12.5px;font-weight:600">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      市場
+    </button>
+    <button class="icon-btn" id="nav-backtest" title="形態回測" style="width:auto;padding:0 12px;gap:6px;font-size:12.5px;font-weight:600">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx=".6"/><rect x="12" y="8" width="3" height="10" rx=".6"/><rect x="17" y="5" width="3" height="13" rx=".6"/></svg>
+      回測
+    </button>
+    <button class="icon-btn" id="nav-watch" title="自選追蹤" style="width:auto;padding:0 12px;gap:6px;font-size:12.5px;font-weight:600;position:relative">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      自選
+      <span id="watch-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:8px"></span>
+    </button>
+    <button class="icon-btn" id="nav-theme" title="切換深色／淺色 (T)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+    </button>
+    <button class="icon-btn" id="refresh" title="重新攞最新數據">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+  </div>
+</div>
+
+<main><div class="wrap" id="app"></div></main>
+<div id="tip"></div>
+<footer>
+  <div class="wrap">數據來自 Yahoo Finance（即時，快取 15 分鐘）· 只供教學同研究用途 — 並非投資建議。<br>
+    <span id="ver" style="opacity:.55;font-size:10.5px"></span>
+  <br>StockScope 嘅評分係基於股價走勢同已公布財務數據嘅規則式總結，唔會預測股價。</div>
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const WKEY = 'stockscope_watch_v1';
+let WATCH = [];
+let ALERT_RESULT = null;
+let ALCOND = [];
+
+function loadWatch(){
+  try{ WATCH = JSON.parse(localStorage.getItem(WKEY)||'[]'); }catch(e){ WATCH=[]; }
+  if(!Array.isArray(WATCH)) WATCH = [];
+  return WATCH;
+}
+function saveWatch(){ try{ localStorage.setItem(WKEY, JSON.stringify(WATCH)); }catch(e){} updateWatchBadge(); }
+function isWatched(t){ return WATCH.some(w=>w.ticker===t); }
+function toggleWatch(ticker, name){
+  const i = WATCH.findIndex(w=>w.ticker===ticker);
+  if(i>=0) WATCH.splice(i,1);
+  else WATCH.push({ticker, name:name||ticker, rules:{}});
+  saveWatch();
+  return isWatched(ticker);
+}
+function updateWatchBadge(){
+  const b = document.getElementById('watch-badge');
+  if(!b) return;
+  const n = WATCH.length;
+  b.style.display = n ? 'block' : 'none';
+  b.textContent = n;
+}
+
+let SCREENER = null;
+let extra = null;
+let expData = null;
+let tgtData = null;
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function pct(v,d=2){return v==null?'—':(v>=0?'+':'')+Number(v).toFixed(d)+'%';}
+function money(v,d=2){return v==null?'—':'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+function cls(v){return v==null?'':(v>=0?'up':'down');}
+function scoreColor(s){
+  if(s>=75) return '#22c55e'; if(s>=65) return '#34d399'; if(s>=52) return '#f59e0b'; if(s>=40) return '#fb923c'; return '#ef4444';
+}
+function gradeCls(g){return 'g'+g;}
+function fmtMetric(v,fmt){
+  if(v==null||isNaN(v)) return '—';
+  if(fmt==='%') return Number(v).toFixed(1)+'%';
+  if(fmt==='x') return Number(v).toFixed(2)+'x';
+  if(fmt==='/5') return Number(v).toFixed(2);
+  return Number(v).toFixed(2);
+}
+const TONE = {good:['#22c55e','▲'],bad:['#ef4444','▼'],warn:['#f59e0b','!'],neutral:['#64748b','•']};
+
+/* ---------- routing ---------- */
+function go(h){ if(location.hash===h){route();} else location.hash=h; }
+window.addEventListener('hashchange',route);
+
+let FORCE = false;
+function route(){
+  const h = location.hash || '#/';
+  window.scrollTo({top:0});
+  if(h === '#/patterns'){ renderPatterns(FORCE); FORCE=false; return; }
+  if(h === '#/market'){ renderMarket(FORCE); FORCE=false; return; }
+  if(h === '#/backtest'){ renderBacktest(FORCE); FORCE=false; return; }
+  if(h === '#/watchlist'){ renderWatchlist(FORCE); FORCE=false; return; }
+  const m = h.match(/^#\/([A-Za-z0-9.\-]{1,12})$/);
+  if(m && !['screener','patterns','market','backtest','watchlist'].includes(m[1].toLowerCase())) renderDetail(m[1].toUpperCase(), FORCE);
+  else renderScreener(FORCE);
+  FORCE = false;
+}
+
+/* ---------- search ---------- */
+let qTimer=null, qAbort=null;
+$('#q').addEventListener('input',e=>{
+  const v=e.target.value.trim();
+  clearTimeout(qTimer);
+  if(v.length<1){$('#qdrop').classList.remove('open'); return;}
+  qTimer=setTimeout(async()=>{
+    try{
+      if(qAbort) qAbort.abort();
+      qAbort=new AbortController();
+      const r=await fetch('/api/lookup?q='+encodeURIComponent(v),{signal:qAbort.signal});
+      const j=await r.json();
+      const drop=$('#qdrop');
+      if(!j.results||!j.results.length){drop.classList.remove('open'); return;}
+      drop.innerHTML=j.results.map(x=>`<div class="sd-item" data-sym="${esc(x.symbol)}">
+        <span class="sd-sym">${esc(x.symbol)}</span>
+        <span class="sd-name">${esc(x.name)}</span>
+        <span class="sd-ex">${esc(x.exchange||'')}</span></div>`).join('');
+      drop.classList.add('open');
+      drop.querySelectorAll('.sd-item').forEach(el=>el.onclick=()=>{
+        $('#q').value=''; drop.classList.remove('open'); go('#/'+el.dataset.sym);
+      });
+    }catch(_){}
+  },200);
+});
+$('#q').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    const v=e.target.value.trim().toUpperCase();
+    if(v){$('#qdrop').classList.remove('open'); e.target.blur(); go('#/'+v.replace(/[^A-Z0-9.\-]/g,''));}
+  }
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.search')) $('#qdrop').classList.remove('open');
+});
+
+/* ---------- refresh button ---------- */
+$('#nav-patterns').onclick=()=>go('#/patterns');
+$('#nav-market').onclick=()=>go('#/market');
+$('#nav-backtest').onclick=()=>go('#/backtest');
+$('#nav-watch').onclick=()=>go('#/watchlist');
+const _tb = $('#nav-theme');
+if(_tb) _tb.onclick=()=>{ const cur=document.documentElement.getAttribute('data-theme')||'dark'; applyTheme(cur==='dark'?'light':'dark'); };
+updateWatchBadge();
+
+/* 載入形態中文名對照表（供卡片視圖用） */
+fetch('/api/i18n').then(r=>r.json()).then(d=>{
+  window.PATNAME = d.pattern_name || {};
+  window.PATGROUP = d.pattern_group || {};
+  window.PATHELP = d.pattern_help || {};
+}).catch(()=>{});
+
+loadTheme();
+restoreFilters();
+
+/* ---------- 鍵盤快捷鍵 ---------- */
+document.addEventListener('keydown', e=>{
+  const tag = (e.target.tagName||'').toLowerCase();
+  const typing = tag==='input' || tag==='textarea' || e.target.isContentEditable;
+  if(e.key === 'Escape'){
+    if(document.querySelector('.modal-bg')) { document.querySelector('.modal-bg').remove(); return; }
+    const tip = document.getElementById('tip');
+    if(tip) tip.classList.remove('show');
+    if(typing){ e.target.blur(); return; }
+    go('#/');
+    return;
+  }
+  if(typing) return;
+  if(e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if(k === '/'){ e.preventDefault(); const q=document.getElementById('f-q')||document.getElementById('pat-q'); if(q){ q.focus(); q.select(); } return; }
+  if(k === 'g'){ go('#/'); return; }
+  if(k === 'p'){ go('#/patterns'); return; }
+  if(k === 'm'){ go('#/market'); return; }
+  if(k === 'b'){ go('#/backtest'); return; }
+  if(k === 'w'){ go('#/watchlist'); return; }
+  if(k === 'v'){ // 切換視圖
+    F.view = F.view==='table' ? 'grid' : 'table';
+    const btns = document.querySelectorAll('#view-toggle button');
+    btns.forEach(b=>b.classList.toggle('on', b.dataset.view===F.view));
+    if(location.hash===''||location.hash==='#/') drawTable();
+    return;
+  }
+  if(k === 't'){ // 主題
+    const cur = document.documentElement.getAttribute('data-theme')||'dark';
+    applyTheme(cur==='dark'?'light':'dark');
+    return;
+  }
+  if(k === '?'||k === 'h'){ showShortcuts(); return; }
+});
+function showShortcuts(){
+  const rows = [
+    ['/', '搜尋股票'],
+    ['G', '返回首頁'],
+    ['P', '形態掃描'],
+    ['M', '市場熱力圖'],
+    ['B', '回測'],
+    ['W', '自選追蹤'],
+    ['V', '切換表格／卡片'],
+    ['T', '切換深色／淺色'],
+    ['Esc', '返回 / 關閉'],
+    ['?', '顯示快捷鍵']
+  ];
+  const m = document.createElement('div');
+  m.className='modal-bg';
+  m.innerHTML = `<div class="modal" style="max-width:400px">
+    <div class="modal-h"><div class="card-t">鍵盤快捷鍵</div>
+      <button class="chip-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-b"><table style="width:100%;font-size:12.5px">
+      ${rows.map(([k,d])=>`<tr><td style="padding:7px 0;width:70px"><kbd style="background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:5px;padding:2px 8px;font-family:ui-monospace,monospace;font-size:11px">${k}</kbd></td><td style="color:var(--muted)">${d}</td></tr>`).join('')}
+    </table></div></div>`;
+  document.body.appendChild(m);
+  m.onclick = e => { if(e.target===m) m.remove(); };
+}
+
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initTips);
+else initTips();
+
+fetch('/api/health').then(r=>r.json()).then(h=>{
+  const v=$('#ver');
+  if(v && h.version) v.textContent=`StockScope v${h.version} · ${h.built} · ${(h.features||[]).join(' ｜ ')}`;
+}).catch(()=>{});
+
+$('#refresh').onclick=async()=>{
+  const btn=$('#refresh'); btn.classList.add('spin');
+  SCREENER=null; FORCE=true;
+  try{ route(); } finally { setTimeout(()=>btn.classList.remove('spin'),800); }
+};
+
+/* ---------- screener view ---------- */
+const TKEY = 'stockscope_theme_v1';
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t||'dark');
+  try{ localStorage.setItem(TKEY, t||'dark'); }catch(e){}
+}
+function loadTheme(){
+  let t = 'dark';
+  try{ t = localStorage.getItem(TKEY) || 'dark'; }catch(e){}
+  applyTheme(t);
+  return t;
+}
+
+const FKEY = 'stockscope_filters_v1';
+const F_DEFAULT = { type:'all', minScore:0, minPatterns:0, q:'', sort:'score', dir:-1,
+            page:1, per:100, view:'table' };
+const F = Object.assign({}, F_DEFAULT);
+
+/* 儲存 / 還原篩選條件（唔記 q 同 page） */
+function saveFilters(){
+  try{
+    localStorage.setItem(FKEY, JSON.stringify({
+      type:F.type, minScore:F.minScore, minPatterns:F.minPatterns,
+      sort:F.sort, dir:F.dir, per:F.per, view:F.view
+    }));
+  }catch(e){}
+}
+function restoreFilters(){
+  try{
+    const raw = localStorage.getItem(FKEY);
+    if(!raw) return false;
+    const o = JSON.parse(raw);
+    Object.keys(F_DEFAULT).forEach(k=>{ if(o[k]!==undefined && k!=='q') F[k]=o[k]; });
+    return true;
+  }catch(e){ return false; }
+}
+function resetFilters(){
+  Object.assign(F, F_DEFAULT);
+  try{ localStorage.removeItem(FKEY); }catch(e){}
+}
+
+async function renderScreener(force=false){
+  document.title='StockScope — US Stock Analyzer';
+  app.innerHTML=`
+    <div class="hero">
+      <div>
+        <h1>全部美股</h1>
+        <p>整個股票池嘅技術評分排名。㩒任何一行睇詳細分析。</p>
+      </div>
+      <div class="hero-meta">
+        <div class="live"><span class="live-dot"></span>即時數據</div>
+        <div id="scr-updated" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div class="stats-row" id="stat-row"></div>
+    <div class="card table-card">
+      <div class="card-h" style="padding-bottom:12px">
+        <div class="card-t">按分數排名</div>
+        <div class="card-sub" id="univ-note">載入股票池中…</div>
+      </div>
+      <div class="filters">
+        <div class="chips" id="type-chips">
+          <button class="chip-btn on" data-type="all">全部</button>
+          <button class="chip-btn" data-type="stock">股票</button>
+          <button class="chip-btn" data-type="etf">ETF</button>
+          <button class="chip-btn" data-type="crypto">加密貨幣</button>
+        </div>
+        <div class="chips" id="score-chips">
+          <button class="chip-btn" data-min="80">80分以上</button>
+          <button class="chip-btn" data-min="65">65分以上</button>
+          <button class="chip-btn" data-min="50">50分以上</button>
+        </div>
+        <div class="chips" id="pat-chips">
+          <button class="chip-btn" data-pat="20">20+ 形態</button>
+          <button class="chip-btn" data-pat="15">15+ 形態</button>
+          <button class="chip-btn" data-pat="10">10+ 形態</button>
+        </div>
+        <div class="f-spacer"></div>
+        <div class="mini-search">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input class="f-input" id="f-q" placeholder="篩選代號…" autocomplete="off" spellcheck="false">
+        </div>
+        <button class="chip-btn" id="reset-filters" title="重置全部篩選（快捷鍵 Esc）" style="font-size:11px">重置</button>
+        <div class="view-toggle" id="view-toggle">
+          <button data-view="table" class="on" title="表格視圖">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>表格
+          </button>
+          <button data-view="grid" title="卡片視圖">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>卡片
+          </button>
+        </div>
+      </div>
+      <div id="scr-body"><div class="loading-pad"><div class="spinner"></div>
+        <div id="load-msg">正在攞市場數據…</div>
+        <div style="font-size:11.5px;color:var(--faint);margin-top:6px">首次載入約 20 秒 · 之後有快取即開</div>
+        <div id="prog-wrap" style="max-width:280px;margin:14px auto 0;display:none">
+          <div class="bar"><i id="prog-bar" style="width:0%;background:var(--blue)"></i></div>
+          <div id="prog-txt" style="font-size:11px;color:var(--faint);margin-top:6px"></div>
+        </div></div></div>
+    </div>`;
+
+  // 還原上次嘅篩選 UI 狀態
+  const _syncUI = ()=>{
+    document.querySelectorAll('#type-chips .chip-btn').forEach(b=>
+      b.classList.toggle('on', (b.dataset.type||'all')===F.type));
+    document.querySelectorAll('#score-chips .chip-btn').forEach(b=>
+      b.classList.toggle('on', Number(b.dataset.min)===F.minScore && F.minScore>0));
+    document.querySelectorAll('#pat-chips .chip-btn').forEach(b=>
+      b.classList.toggle('on', Number(b.dataset.pat)===F.minPatterns && F.minPatterns>0));
+    document.querySelectorAll('#view-toggle button').forEach(b=>
+      b.classList.toggle('on', b.dataset.view===F.view));
+  };
+  _syncUI();
+  setTimeout(_syncUI, 0);
+
+  // chip handlers
+  document.querySelectorAll('#type-chips .chip-btn').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#type-chips .chip-btn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); F.type=b.dataset.type; F.page=1; saveFilters(); drawTable();
+  });
+  document.querySelectorAll('#score-chips .chip-btn').forEach(b=>b.onclick=()=>{
+    const wasOn = b.classList.contains('on');
+    document.querySelectorAll('#score-chips .chip-btn').forEach(x=>x.classList.remove('on'));
+    if(wasOn){ F.minScore=0; } else { b.classList.add('on'); F.minScore=Number(b.dataset.min); }
+    F.page=1; saveFilters(); drawTable();
+  });
+  document.querySelectorAll('#pat-chips .chip-btn').forEach(b=>b.onclick=()=>{
+    const wasOn = b.classList.contains('on');
+    document.querySelectorAll('#pat-chips .chip-btn').forEach(x=>x.classList.remove('on'));
+    if(wasOn){ F.minPatterns=0; } else { b.classList.add('on'); F.minPatterns=Number(b.dataset.pat); }
+    F.page=1; saveFilters(); drawTable();
+  });
+  const rb = $('#reset-filters');
+  if(rb) rb.onclick=()=>{ resetFilters(); renderScreener(); };
+  document.querySelectorAll('#view-toggle button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#view-toggle button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); F.view=b.dataset.view; F.page=1; saveFilters(); drawTable();
+  });
+  bindFilterInput();
+
+  startProgressPoll();
+  try{
+    if(!SCREENER || force){
+      const r=await fetch('/api/screener'+(force?'?refresh=true':''));
+      if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||'Screener failed');
+      SCREENER=await r.json();
+    }
+    stopProgressPoll();
+    drawStats(SCREENER);
+    drawTable();
+  }catch(e){
+    stopProgressPoll();
+    $('#scr-body').innerHTML=`<div style="padding:20px"><div class="err-box">載入市場數據失敗：${esc(e.message)}<br>請檢查網絡連線，然後㩒右上角嘅重新整理掣。</div></div>`;
+  }
+}
+
+let _progTimer=null;
+function startProgressPoll(){
+  stopProgressPoll();
+  _progTimer = setInterval(async ()=>{
+    try{
+      const r = await fetch('/api/status'); const j = await r.json();
+      const st = j.state||{};
+      const wrap=$('#prog-wrap'), bar=$('#prog-bar'), txt=$('#prog-txt'), msg=$('#load-msg');
+      if(!wrap) return;
+      if(st.total>0){
+        wrap.style.display='block';
+        const pctv = Math.round((st.done||0)/st.total*100);
+        bar.style.width = pctv+'%';
+        txt.textContent = `${st.done||0} / ${st.total} tickers downloaded`;
+        if(msg) msg.textContent = st.status==='loading' ? 'Downloading price history…' : 'Scoring every ticker…';
+      } else if(j.cached){
+        wrap.style.display='block';
+        bar.style.width = Math.round(j.cached/j.total*100)+'%';
+        txt.textContent = `${j.cached} / ${j.total} cached`;
+      }
+    }catch(_){}
+  }, 700);
+}
+function stopProgressPoll(){ if(_progTimer){ clearInterval(_progTimer); _progTimer=null; } }
+
+function bindFilterInput(){
+  const qi = $('#f-q');
+  if(!qi) return;
+  qi.oninput = e => {
+    F.q = e.target.value.trim().toUpperCase();
+    F.page = 1;
+    drawTable();
+  };
+}
+
+function drawStats(data){
+  const rows=data.rows||[];
+  $('#scr-updated').textContent='Updated '+data.updated;
+  const u = $('#univ-note');
+  if(u) u.textContent = `${data.scored||rows.length} / ${data.universe||rows.length} 隻已評分 · 詳情頁有技術＋基本面`;
+  const avg=rows.length?Math.round(rows.reduce((a,r)=>a+r.score,0)/rows.length):0;
+  const strong=rows.filter(r=>r.score>=75).length;
+  const up1m=rows.filter(r=>(r.returns&&r.returns['1M'])>=0).length;
+  const top=rows[0];
+  const _pc = rows.map(r=>r.pattern_count||0);
+  const _avgPat = _pc.length ? (_pc.reduce((a,b)=>a+b,0)/_pc.length).toFixed(1) : '0';
+  const _hotPat = _pc.filter(x=>x>=20).length;
+  const _maxPat = _pc.length ? Math.max(..._pc) : 0;
+  $('#stat-row').innerHTML=`
+    <div class="stat"><div class="stat-k">已評分股票</div><div class="stat-v">${rows.length}</div><div class="stat-s">${data.errors&&data.errors.length?data.errors.length+' 隻冇數據':'全部股票池'}</div></div>
+    <div class="stat"><div class="stat-k">平均分</div><div class="stat-v" style="color:${scoreColor(avg)}">${avg}<span style="font-size:13px;color:var(--faint)">/100</span></div><div class="stat-s">整體平均</div></div>
+    <div class="stat"><div class="stat-k">平均形態</div><div class="stat-v" style="color:#4ade80">${_avgPat}<span style="font-size:13px;color:var(--faint)">個</span></div><div class="stat-s">每隻股票</div></div>
+    <div class="stat"><div class="stat-k">形態強力</div><div class="stat-v" style="color:#c4b5fd">${_hotPat}<span style="font-size:13px;color:var(--faint)">/${rows.length}</span></div><div class="stat-s">20+ 個形態（最多 ${_maxPat}）</div></div>
+    <div class="stat"><div class="stat-k">最高分</div><div class="stat-v" style="color:var(--cyan)">${top?esc(top.ticker):'—'}</div><div class="stat-s">${top?Math.round(top.score)+' · '+esc(top.label_zh||top.label):''}</div></div>`;
+}
+
+function filteredRows(){
+  if(!SCREENER || !SCREENER.rows) return [];
+  let rows = (SCREENER.rows||[]).slice();
+  if(F.type!=='all') rows = rows.filter(r=>r.type===F.type);
+  if(F.minScore>0) rows = rows.filter(r=>r.score>=F.minScore);
+  if(F.minPatterns>0) rows = rows.filter(r=>(r.pattern_count||0)>=F.minPatterns);
+  if(F.q) rows = rows.filter(r=>r.ticker.includes(F.q) || (r.name||'').toUpperCase().includes(F.q));
+  const k = F.sort;
+  rows.sort((a,b)=>{
+    let av, bv;
+    if(k==='ticker'||k==='name'){ av=(a[k]||'').toUpperCase(); bv=(b[k]||'').toUpperCase();
+      return av<bv?-1*F.dir:av>bv?1*F.dir:0; }
+    if(k==='1M'){ av=a.returns?a.returns['1M']:-999; bv=b.returns?b.returns['1M']:-999; }
+    else if(k==='1D'){ av=a.change_pct??-999; bv=b.change_pct??-999; }
+    else { av=a[k]??-999; bv=b[k]??-999; }
+    return (av-bv)*F.dir;
+  });
+  return rows;
+}
+
+/* 形態數量 → 顏色級別 */
+function pcCls(n){
+  if(!n) return 'pcount-0';
+  if(n>=20) return 'pcount-hot';
+  if(n>=15) return 'pcount-3';
+  if(n>=10) return 'pcount-2';
+  return 'pcount-1';
+}
+const GROUP_COLOR = {chart:'#5b8def', ma:'#38bdf8', momentum:'#f59e0b', trend:'#22c55e',
+  volume:'#ec4899', volatility:'#a855f7', candle:'#ef4444', breakout:'#14b8a6',
+  trend_simple:'#64748b', other:'#64748b'};
+const GROUP_ZH = {chart:'圖表', ma:'均線', momentum:'動能', trend:'趨勢', volume:'成交量',
+  volatility:'波幅', candle:'K線', breakout:'突破', trend_simple:'基本', other:'其他'};
+
+function pcBadge(n){
+  return `<span class="pcount ${pcCls(n)}"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>${n||0}</span>`;
+}
+
+/* ---------- 卡片格視圖（似 Pattern Scan Report） ---------- */
+function drawCardGrid(rows, all){
+  const patternsOf = r => (r.patterns||[]).length;
+  const zh = en => (window.PATNAME && window.PATNAME[en]) || en;
+
+  const cards = rows.map((r,i)=>{
+    const n = r.pattern_count||0;
+    const strong = (r.weighted_resonance ?? r.resonance ?? 0) >= 75;
+    const list = (r.patterns||[]).slice(0,5).map(en=>patTag(en)).join('');
+    const more = n>5 ? `<span class="pat pat-other">+${n-5}</span>` : '';
+    return `<div class="pcard${strong?' top':''}" data-t="${esc(r.ticker)}">
+      <div class="pcard-h">
+        <div style="min-width:0">
+          <div class="pcard-sym">${esc(r.ticker)}${r.type!=='stock'?` <span class="chip" style="font-size:8.5px;padding:0 4px;vertical-align:2px">${esc(r.type.toUpperCase())}</span>`:''}</div>
+          <div class="pcard-name" title="${esc(r.name)}">${esc(r.name)}</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+          <div class="pcard-price">${money(r.price)}</div>
+          <div class="pcard-chg ${cls(r.change_pct)}">${pct(r.change_pct)}</div>
+          <div style="margin-top:2px">${starBtn(r.ticker, r.name)}</div>
+        </div>
+      </div>
+      <div class="pcard-chart">${r.candles||r.spark||''}</div>
+      <div class="pcard-tags">${list}${more}</div>
+      <div class="pcard-foot">
+        ${resoDisplay(r)}
+        <div style="display:flex;align-items:center;gap:7px">
+          ${pcBadge(n)}
+          <span class="grade ${gradeCls(gradeOf(r.score))}" style="font-size:10px;padding:1px 6px">${gradeOf(r.score)}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const pages = Math.max(1, Math.ceil(all.length/F.per));
+  const pager = pages>1 ? `
+    <div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:0 20px 16px">
+      <button class="chip-btn" ${F.page===1?'disabled style="opacity:.4"':''} onclick="gotoPage(${F.page-1})">← 上一頁</button>
+      <span class="row-count">第 ${F.page} 頁，共 ${pages} 頁</span>
+      <button class="chip-btn" ${F.page===pages?'disabled style="opacity:.4"':''} onclick="gotoPage(${F.page+1})">下一頁 →</button>
+    </div>` : '';
+
+  $('#scr-body').innerHTML = `
+    <div class="pattern-grid">${cards}</div>
+    ${pager}
+    <div class="table-note">
+      顯示 <b>${rows.length}</b> / <b>${all.length}</b> 隻。卡上彩色標籤 = 偵測到嘅形態，
+      右下 <b>數字</b> = 形態總數（20+ 為紫色「強力」）。底下小色點 = 形態覆蓋嘅分類。
+    </div>`;
+  $('#scr-body').querySelectorAll('.pcard[data-t]').forEach(el=>{
+    el.onclick=()=>go('#/'+el.dataset.t);
+  });
+}
+
+/* ---------- 形態 tooltip ---------- */
+let _tipEl = null, _tipTimer = null;
+function initTips(){
+  _tipEl = document.getElementById('tip');
+  if(!_tipEl) return;
+  document.addEventListener('mouseover', e=>{
+    const el = e.target.closest('.pat');
+    if(!el) return;
+    const en = el.dataset.en;
+    if(!en) return;
+    const zh = el.dataset.zh || en;
+    const grp = el.dataset.grp || 'other';
+    const help = (window.PATHELP||{})[en] || '';
+    _tipEl.innerHTML = `<b>${esc(zh)}</b>`
+      + `<span class="tip-g" style="background:${(GROUP_COLOR[grp]||'#64748b')}26;color:${GROUP_COLOR[grp]||'#94a3b8'}">${GROUP_ZH[grp]||grp}</span>`
+      + `<div>${esc(help)}</div>`;
+    _tipEl.classList.add('show');
+    positionTip(e);
+  });
+  document.addEventListener('mousemove', e=>{
+    if(_tipEl && _tipEl.classList.contains('show')) positionTip(e);
+  });
+  document.addEventListener('mouseout', e=>{
+    if(e.target.closest('.pat') && _tipEl) _tipEl.classList.remove('show');
+  });
+  window.addEventListener('scroll', ()=>{ if(_tipEl) _tipEl.classList.remove('show'); }, {passive:true});
+}
+function positionTip(e){
+  if(!_tipEl) return;
+  const pad = 14, w = _tipEl.offsetWidth || 280, h = _tipEl.offsetHeight || 80;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if(x + w > innerWidth - 8) x = e.clientX - w - pad;
+  if(y + h > innerHeight - 8) y = e.clientY - h - pad;
+  _tipEl.style.left = Math.max(8, x) + 'px';
+  _tipEl.style.top = Math.max(8, y) + 'px';
+}
+
+/* ---------- 形態標籤 helper（帶 tooltip data） ---------- */
+function patTag(en, opts={}){
+  const zh = (window.PATNAME||{})[en] || en;
+  const grp = opts.grp || (window.PATGROUP||{})[en] || 'other';
+  const cls = `pat pat-${grp}`;
+  return `<span class="${cls}" data-en="${esc(en)}" data-zh="${esc(zh)}" data-grp="${grp}">${esc(zh)}</span>`;
+}
+
+/* ---------- 共振分數顯示 ---------- */
+const RESO_ZH = {strong:'共振強', medium:'共振中', weak:'共振弱', none:'無共振'};
+function resoDisplay(r, compact=false){
+  const n = r.resonance_hit ? r.resonance_hit.length : 0;
+  const lvl = r.resonance_level || 'none';
+  const total = 8;
+  const w = r.weighted_resonance ?? r.resonance ?? null;   // 加權分數 0-100
+  if(compact){
+    const wDiff = (w!=null && Math.abs(w - Math.round(n/total*100)) >= 3);
+    return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1"
+      title="${RESO_ZH[lvl]}：${n}/${total} 個維度${w!=null?' · 回測加權 '+w+' 分':''}">
+      <span class="reso-badge ${lvl}">${n}/${total}</span>
+      ${wDiff?`<b style="font-size:8.5px;font-weight:800;color:${
+        w>=70?'#a78bfa':w>=40?'#7dd3fc':'#94a3b8'};letter-spacing:.02em">W${w}</b>`:''}
+    </span>`;
+  }
+  let bars = '';
+  for(let i=0;i<total;i++) bars += `<i class="${i<n?'on':''}" style="--rc:${
+    lvl==='strong'?'#c4b5fd':lvl==='medium'?'#4ade80':lvl==='weak'?'#fbbf24':'#64748b'}"></i>`;
+  // 加權分數（如果有）
+  const wTag = (w!=null && w!==Math.round(n/total*100))
+    ? `<span style="font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;
+        background:rgba(168,85,247,.16);color:#c4b5fd;margin-left:3px"
+        title="按回測有效性加權後嘅分數">W${w}</span>` : '';
+  return `<div class="reso" title="${RESO_ZH[lvl]}：${n}/${total} 個獨立技術維度${w!=null?'（加權 '+w+' 分）':''}">
+    <div class="reso-bars">${bars}</div>
+    <span class="reso-n reso-${lvl}">${n}/${total}</span>${wTag}
+  </div>`;
+}
+
+function drawTable(){
+  const all = filteredRows();
+  if(F.view==='grid'){
+    const pages0 = Math.max(1, Math.ceil(all.length/F.per));
+    if(F.page>pages0) F.page=pages0;
+    drawCardGrid(all.slice((F.page-1)*F.per, F.page*F.per), all);
+    return;
+  }
+  const pages = Math.max(1, Math.ceil(all.length/F.per));
+  if(F.page>pages) F.page=pages;
+  const rows = all.slice((F.page-1)*F.per, F.page*F.per);
+  const arrow = k => F.sort===k ? `<span class="sort-arrow">${F.dir<0?'▼':'▲'}</span>` : '';
+
+  if(!all.length){
+    $('#scr-body').innerHTML='<div class="loading-pad">冇股票符合呢個篩選條件。</div>';
+    return;
+  }
+  const pageBtns = pages>1 ? `
+    <div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:14px">
+      <button class="chip-btn" ${F.page===1?'disabled style="opacity:.4"':''} onclick="gotoPage(${F.page-1})">← 上一頁</button>
+      <span class="row-count">第 ${F.page} 頁，共 ${pages} 頁</span>
+      <button class="chip-btn" ${F.page===pages?'disabled style="opacity:.4"':''} onclick="gotoPage(${F.page+1})">下一頁 →</button>
+    </div>` : '';
+
+  $('#scr-body').innerHTML=`
+    <div class="table-scroll">
+    <table>
+      <thead><tr>
+        <th class="sortable" onclick="setSort('ticker')">公司 ${arrow('ticker')}</th>
+        <th class="sortable" onclick="setSort('price')">股價 ${arrow('price')}</th>
+        <th class="sortable" onclick="setSort('1D')">一日 ${arrow('1D')}</th>
+        <th class="sortable hide-md" onclick="setSort('1M')">一個月 ${arrow('1M')}</th>
+        <th class="hide-md"></th>
+        <th class="sortable" onclick="setSort('rsi')">RSI ${arrow('rsi')}</th>
+        <th class="sortable hide-md" onclick="setSort('volatility')">波幅 ${arrow('volatility')}</th>
+        <th class="sortable" onclick="setSort('pattern_count')">形態 ${arrow('pattern_count')}</th>
+        <th class="sortable" onclick="setSort('resonance')">共振 ${arrow('resonance')}</th>
+        <th class="sortable" onclick="setSort('tech_score')">技術分 ${arrow('tech_score')}</th>
+        <th class="sortable" onclick="setSort('score')">總分 ${arrow('score')}</th>
+        <th style="padding-right:20px">等級</th>
+      </tr></thead>
+      <tbody>
+      ${rows.map(r=>`
+        <tr data-t="${esc(r.ticker)}">
+          <td><div class="tk"><span class="rank">${r.rank}</span>
+            <div><div class="tk-sym">${esc(r.ticker)}${r.type!=='stock'?` <span class="chip" style="font-size:9px;padding:0 5px">${esc(r.type.toUpperCase())}</span>`:''}</div>
+            <div class="tk-name">${esc(r.name)}</div></div>${starBtn(r.ticker, r.name)}</div></td>
+          <td class="price-cell">${money(r.price)}</td>
+          <td class="${cls(r.change_pct)}" style="font-weight:600">${pct(r.change_pct)}</td>
+          <td class="hide-md ${cls(r.returns&&r.returns['1M'])}" style="font-size:12.5px">${pct(r.returns?r.returns['1M']:null)}</td>
+          <td class="hide-md">${r.candles||r.spark||''}</td>
+          <td style="color:${r.rsi==null?'var(--faint)':r.rsi>=70?'#f87171':r.rsi<=30?'#4ade80':'var(--muted)'}">${r.rsi==null?'—':Math.round(r.rsi)}</td>
+          <td class="hide-md" style="color:var(--faint);font-size:12px">${r.volatility==null?'—':r.volatility.toFixed(0)+'%'}</td>
+          <td>${pcBadge(r.pattern_count)}</td>
+          <td>${resoDisplay(r, true)}</td>
+          <td><div class="score-wrap"><div class="mini-bar"><i style="width:${r.tech_score}%;background:${scoreColor(r.tech_score)}"></i></div><span class="score-n">${Math.round(r.tech_score)}</span></div></td>
+          <td><span class="score-n" style="color:${scoreColor(r.score)}">${Math.round(r.score)}</span></td>
+          <td style="padding-right:20px"><span class="grade ${gradeCls(gradeOf(r.score))}">${gradeOf(r.score)}</span></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    </div>
+    ${pageBtns}
+    <div class="table-note">
+      顯示 <b>${rows.length}</b> / <b>${all.length}</b> 隻符合條件嘅股票
+      （全共 ${(SCREENER.rows||[]).length} 隻已評分）。股價延遲最多 15 分鐘。
+      ${F.sort==='score'||F.sort==='tech_score'?'表格嘅分數係<b>純技術分</b>；㩒入去任何一隻股票就睇到技術＋基本面嘅混合等級。':''}
+      ${(SCREENER.errors&&SCREENER.errors.length)?'<br><span style="color:#fbbf24">冇數據：'+SCREENER.errors.map(e=>esc(e.ticker)).join('、')+'</span>':''}
+    </div>`;
+  $('#scr-body').querySelectorAll('tr[data-t]').forEach(tr=>{
+    tr.onclick=()=>go('#/'+tr.dataset.t);
+  });
+  bindFilterInput();
+}
+
+function gradeOf(score){
+  return score>=78?'A':score>=68?'B':score>=55?'C':score>=42?'D':'F';
+}
+function setSort(k){
+  if(F.sort===k) F.dir*=-1; else { F.sort=k; F.dir = (k==='ticker'||k==='name') ? 1 : -1; }
+  F.page=1; saveFilters(); drawTable();
+}
+function gotoPage(p){ F.page=p; drawTable(); document.querySelector('.table-scroll')?.scrollTo({top:0}); }
+
+/* ---------- 匯出報告（可另存 PDF） ---------- */
+function exportReport(ticker){
+  const w = window.open('', '_blank');
+  if(!w){ alert('請允許彈出視窗'); return; }
+  const src = document.getElementById('app').cloneNode(true);
+  // 移除互動元素
+  src.querySelectorAll('button, #extra-card, .star, .view-toggle').forEach(el=>{
+    if(!el.closest('#extra-card')) el.remove();
+  });
+  const css = Array.from(document.querySelectorAll('style')).map(x=>x.textContent).join('\n');
+  w.document.write(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+    <title>${ticker} 分析報告 — StockScope</title>
+    <style>${css}
+      body{background:#fff;color:#101828;padding:24px;font-size:12px}
+      .wrap{max-width:none;padding:0}
+      .topbar{display:none}
+      .card,.stat{background:#fff;border:1px solid #dce4ef;box-shadow:none;break-inside:avoid}
+      .chart-body svg{max-width:100%;height:auto}
+      @page{margin:12mm}
+      @media print{.card{page-break-inside:avoid}}
+      .print-head{margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #2563eb;display:flex;justify-content:space-between;align-items:flex-end}
+      .print-head h1{font-size:19px;letter-spacing:-.4px}
+      .print-head div{font-size:10.5px;color:#5a6b85}
+    </style></head><body>
+    <div class="print-head">
+      <div><h1>${ticker} — 技術＋基本面分析報告</h1>
+      <div style="font-size:11px;color:#5a6b85;margin-top:2px">StockScope · 產生於 ${new Date().toLocaleString('zh-HK')}</div></div>
+      <div style="text-align:right">數據：Yahoo Finance<br>只供研究，非投資建議</div>
+    </div>
+    ${src.innerHTML}
+    </body></html>`);
+  w.document.close();
+  setTimeout(()=>{ w.focus(); w.print(); }, 700);
+}
+
+/* ---------- 權重面板 ---------- */
+const GROUP_ZH2 = {chart:'圖表形態', ma:'均線', momentum:'動能', trend:'趨勢',
+  volume:'成交量', volatility:'波動率', candle:'K線', breakout:'突破'};
+const GROUP_COL2 = {chart:'#5b8def', ma:'#38bdf8', momentum:'#f59e0b', trend:'#22c55e',
+  volume:'#ec4899', volatility:'#a855f7', candle:'#ef4444', breakout:'#14b8a6'};
+
+function drawWeights(){
+  const host = document.getElementById('weight-panel');
+  if(!host || !WDATA) return;
+  const w = WDATA.current, sug = WDATA.suggested;
+  const maxW = Math.max(...Object.values(w));
+  const rows = WDATA.groups.slice().sort((a,b)=>w[b]-w[a]).map(g=>{
+    const col = GROUP_COL2[g] || '#64748b';
+    const barPct = Math.max(6, (w[g]/maxW)*100);
+    const diff = Math.abs(w[g] - sug[g]);
+    const arrow = diff > 0.15
+      ? (sug[g] > w[g] ? `<span style="color:#4ade80;font-size:10px">▲ 建議升 ${sug[g]}</span>`
+                       : `<span style="color:#f87171;font-size:10px">▼ 建議降 ${sug[g]}</span>`)
+      : '';
+    return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0">
+      <span style="width:66px;font-size:11.5px;font-weight:600;color:${col}">${GROUP_ZH2[g]||g}</span>
+      <div style="flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.055);overflow:hidden">
+        <div style="width:${barPct}%;height:100%;border-radius:4px;background:${col};opacity:.85"></div></div>
+      <b style="width:38px;text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums">×${w[g]}</b>
+      <span style="width:88px;text-align:right">${arrow}</span>
+    </div>`;
+  }).join('');
+
+  host.innerHTML = `<div class="card table-card" style="margin-bottom:16px">
+    <div class="card-h" style="padding-bottom:10px">
+      <div class="card-t">共振權重（自動由回測推導）</div>
+      <div class="card-sub">權重越高 = 該維度歷史預測力越強</div>
+    </div>
+    <div style="padding:6px 20px 14px">${rows}</div>
+    <div class="table-note" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <span>權重由每個維度嘅 20 日中位數回報映射（0.4 最差 → 1.8 最好）。每次跑回測會自動更新。</span>
+      <button class="chip-btn on" onclick="applyWeights()" style="flex-shrink:0;font-size:11px"
+        ${WDATA.differs?'':'style="opacity:.45;flex-shrink:0" disabled'}>重新套用</button>
+    </div>
+  </div>`;
+}
+
+async function applyWeights(){
+  try{
+    const r = await fetch('/api/weights/apply', {method:'POST'});
+    const j = await r.json();
+    WDATA = null;
+    const r2 = await fetch('/api/weights');
+    WDATA = await r2.json();
+    drawWeights();
+    alert('已套用新權重：\n' + Object.entries(j.weights||{}).map(([k,v])=>`${GROUP_ZH2[k]||k} ×${v}`).join('\n'));
+  }catch(e){ alert('套用失敗：'+e.message); }
+}
+
+/* ---------- 等級變化面板 ---------- */
+function drawChanges(){
+  const host = document.getElementById('change-panel');
+  if(!host || !CHANGES) return;
+  if(!CHANGES.available){
+    host.innerHTML = `<div class="card" style="margin-bottom:16px;padding:14px 20px">
+      <div style="font-size:12px;color:var(--faint)">
+        等級變化需要至少兩次回測記錄。而家有 <b>${CHANGES.runs||0}</b> 次。
+        <span style="color:var(--muted)">開啟「每週自動回測」後會自動累積記錄。</span>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <button class="chip-btn on" onclick="toggleAutoBacktest()" style="font-size:11px">開啟每週自動回測</button>
+        <span id="auto-status" style="font-size:11px;color:var(--faint)"></span>
+      </div>
+    </div>`;
+    loadAutoStatus();
+    return;
+  }
+  const ch = CHANGES.changes || [];
+  if(!ch.length){
+    host.innerHTML = `<div class="card" style="margin-bottom:16px;padding:14px 20px;font-size:12px;color:var(--faint)">
+      最近兩次回測（${CHANGES.prev_date} → ${CHANGES.cur_date}）冇形態等級變化。
+    </div>`;
+    return;
+  }
+  const up = ch.filter(x=>x.direction==='up');
+  const down = ch.filter(x=>x.direction==='down');
+  const list = ch.map(x=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:6px 0;border-bottom:1px solid rgba(255,255,255,.045)">
+      <span style="font-size:12px;font-weight:600">${esc(x.name_zh)}</span>
+      <span style="font-size:11px">
+        <span class="bt-grade ${btGradeCls(x.from)}" style="width:19px;height:19px;font-size:10px">${x.from}</span>
+        <span style="color:var(--faint);margin:0 5px">→</span>
+        <span class="bt-grade ${btGradeCls(x.to)}" style="width:19px;height:19px;font-size:10px">${x.to}</span>
+        <span style="color:${x.direction==='up'?'#4ade80':'#f87171'};margin-left:7px;font-weight:700">
+          ${x.direction==='up'?'↑ 升級':'↓ 降級'}</span>
+      </span>
+    </div>`).join('');
+
+  host.innerHTML = `<div class="card table-card" style="margin-bottom:16px">
+    <div class="card-h" style="padding-bottom:10px">
+      <div class="card-t">形態等級變化</div>
+      <div class="card-sub">${CHANGES.prev_date} → ${CHANGES.cur_date} ·
+        <span style="color:#4ade80">${up.length} 升級</span>
+        <span style="color:var(--faint)"> · </span>
+        <span style="color:#f87171">${down.length} 降級</span></div>
+    </div>
+    <div style="padding:6px 20px 14px;max-height:300px;overflow-y:auto">${list}</div>
+    <div class="table-note">降級可能代表市場結構改變（例如某形態嘅優勢消失）。建議降級形態降低使用優先度。</div>
+  </div>`;
+}
+
+async function loadAutoStatus(){
+  try{
+    const r = await fetch('/api/backtest/auto');
+    const j = await r.json();
+    const el = document.getElementById('auto-status');
+    if(!el) return;
+    el.textContent = j.enabled
+      ? `已開啟 · 每 ${j.interval_hours} 小時 · 下次 ${j.next_run ? new Date(j.next_run*1000).toLocaleString('zh-HK') : '待定'}`
+      : '未開啟';
+  }catch(e){}
+}
+
+async function toggleAutoBacktest(){
+  try{
+    const cur = await (await fetch('/api/backtest/auto')).json();
+    const r = await fetch('/api/backtest/auto?enabled='+(cur.enabled?'false':'true')+'&interval_hours=168',
+      {method:'POST'});
+    const j = await r.json();
+    loadAutoStatus();
+    alert(j.enabled ? '已開啟每週自動回測' : '已關閉自動回測');
+  }catch(e){ alert('操作失敗：'+e.message); }
+}
+
+/* ---------- 自選追蹤 + 警示 ---------- */
+async function renderWatchlist(force=false){
+  document.title='自選追蹤 · 美股分析';
+  loadWatch();
+  app.innerHTML=`
+    <div class="hero">
+      <div>
+        <h1>自選追蹤</h1>
+        <p>加入你想留意嘅股票，設定警示條件。條件全部達到就會標記為「觸發」。</p>
+      </div>
+      <div class="hero-meta">
+        <div class="live"><span class="live-dot"></span>即時評估</div>
+        <div id="w-updated" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div id="w-body"></div>`;
+
+  if(!WATCH.length){
+    $('#w-body').innerHTML = `<div class="card"><div class="loading-pad" style="padding:52px 20px">
+      <div style="font-size:38px;margin-bottom:12px;opacity:.5">☆</div>
+      <div style="font-size:14px;font-weight:600;margin-bottom:6px">仲未有自選股票</div>
+      <div style="font-size:12px;color:var(--faint);margin-bottom:16px">
+        喺首頁或者任何股票詳情頁㩒 ☆ 就可以加入。
+      </div>
+      <button class="chip-btn on" onclick="go('#/')" style="margin:0 auto">去首頁揀股票</button>
+    </div></div>`;
+    return;
+  }
+
+  // 載入條件清單
+  if(!ALCOND.length){
+    try{
+      const r = await fetch('/api/alerts/conditions');
+      const j = await r.json();
+      ALCOND = j.conditions || [];
+    }catch(e){ ALCOND = []; }
+  }
+
+  $('#w-body').innerHTML = `<div class="loading-pad"><div class="spinner"></div>正在評估 ${WATCH.length} 隻自選股…</div>`;
+
+  const rules = {};
+  WATCH.forEach(w=>{ rules[w.ticker] = w.rules || {}; });
+  try{
+    const r = await fetch('/api/alerts/evaluate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({rules})
+    });
+    if(!r.ok) throw new Error('評估失敗');
+    ALERT_RESULT = await r.json();
+    drawWatchlist();
+  }catch(e){
+    $('#w-body').innerHTML = `<div style="padding:20px"><div class="err-box">${esc(e.message)}</div></div>`;
+  }
+}
+
+function drawWatchlist(){
+  const d = ALERT_RESULT;
+  $('#w-updated').textContent = '更新 ' + (d.updated||'');
+  const trig = (d.triggered||[]).length;
+  const partial = (d.watching||[]).filter(x=>x.status==='partial').length;
+  const waiting = (d.watching||[]).filter(x=>x.status==='waiting').length;
+  const all = [...(d.triggered||[]), ...(d.watching||[])];
+
+  const cards = all.map(it=>{
+    const w = WATCH.find(x=>x.ticker===it.ticker)||{};
+    const statusCls = it.status==='triggered'?'trig':it.status==='partial'?'partial':'waiting';
+    const statusZh = it.status==='triggered'?'✓ 全部觸發':it.status==='partial'?'部分符合':'未符合';
+    const chips = [
+      ...(it.hits||[]).map(h=>`<span class="rule-chip hit">${esc(h.desc)}</span>`),
+      ...(it.misses||[]).map(m=>`<span class="rule-chip miss">${esc(m.desc)}</span>`)
+    ].join('') || '<span class="rule-chip">未設定條件 — 㩒「設定」加入警示</span>';
+
+    return `<div class="wcard ${statusCls}">
+      <div class="wcard-h">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span class="wtag ${statusCls}">${statusZh}</span>
+          <b style="font-size:14px">${esc(it.ticker)}</b>
+          <span style="font-size:12px;color:var(--faint)">${money(it.price)}</span>
+          <span class="${cls(it.change_pct)}" style="font-size:11.5px;font-weight:600">${pct(it.change_pct)}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          ${pcBadge(it.pattern_count)}
+          <span class="reso-badge ${it.resonance>=6?'strong':it.resonance>=4?'medium':'weak'}">${it.resonance}/8</span>
+          ${it.rs_rating!=null?`<span class="reso-badge none" title="相對強弱">RS ${it.rs_rating}</span>`:''}
+          ${it.volume_ratio!=null&&it.volume_ratio>=1.5?`<span class="reso-badge weak" title="量能">${it.volume_ratio}x</span>`:''}
+          <button class="chip-btn" onclick="editAlert('${esc(it.ticker)}')" style="font-size:10.5px;padding:3px 9px">設定</button>
+          <button class="chip-btn" onclick="removeWatch('${esc(it.ticker)}')" style="font-size:10.5px;padding:3px 9px;color:#f87171">移除</button>
+        </div>
+      </div>
+      <div class="rule-chips">${chips}</div>
+      ${it.new_pattern_count?`<div style="margin-top:8px;font-size:10.5px;color:#a78bfa">✦ 3 日內新出現 ${it.new_pattern_count} 個形態</div>`:''}
+    </div>`;
+  }).join('');
+
+  $('#w-body').innerHTML = `
+    <div class="stats-row" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat"><div class="stat-k">全部觸發</div><div class="stat-v" style="color:#4ade80">${trig}</div><div class="stat-s">所有條件都達到</div></div>
+      <div class="stat"><div class="stat-k">部分符合</div><div class="stat-v" style="color:#fbbf24">${partial}</div><div class="stat-s">有條件達到</div></div>
+      <div class="stat"><div class="stat-k">未符合</div><div class="stat-v" style="color:#94a3b8">${waiting}</div><div class="stat-s">未有條件達到</div></div>
+      <div class="stat"><div class="stat-k">自選總數</div><div class="stat-v">${WATCH.length}</div><div class="stat-s">${(d.errors||[]).length} 隻冇數據</div></div>
+    </div>
+
+    <div class="card" style="padding:16px 20px">
+      <div class="card-h" style="padding-bottom:12px;margin-bottom:0">
+        <div class="card-t">自選股票</div>
+        <div class="card-sub">撳「設定」加入價格／RSI／形態條件</div>
+      </div>
+      ${cards}
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button class="chip-btn on" onclick="renderWatchlist(true)">重新評估</button>
+        <button class="chip-btn" onclick="addWatchPrompt()">+ 加入股票</button>
+        <button class="chip-btn" onclick="clearAllWatch()" style="color:#f87171">清空全部</button>
+      </div>
+    </div>
+    ${(d.errors||[]).length?`<div class="table-note" style="margin-top:12px;color:#fbbf24">
+      冇數據：${d.errors.map(e=>esc(e.ticker)).join('、')}</div>`:''}`;
+}
+
+function removeWatch(t){
+  WATCH = WATCH.filter(w=>w.ticker!==t);
+  saveWatch();
+  renderWatchlist(true);
+}
+
+function clearAllWatch(){
+  if(!confirm('確定清空全部自選？')) return;
+  WATCH = []; saveWatch(); renderWatchlist();
+}
+
+function addWatchPrompt(){
+  const t = (prompt('輸入股票代號（例如 NVDA）') || '').trim().toUpperCase();
+  if(!t) return;
+  if(!/^[A-Z0-9.\-]{1,12}$/.test(t)){ alert('代號格式唔啱'); return; }
+  if(isWatched(t)){ alert('已經喺自選入面'); return; }
+  WATCH.push({ticker:t, name:t, rules:{}});
+  saveWatch();
+  renderWatchlist(true);
+}
+
+function editAlert(ticker){
+  const w = WATCH.find(x=>x.ticker===ticker);
+  if(!w) return;
+  const rules = w.rules || {};
+  const fields = (ALCOND.length ? ALCOND : [
+    {key:'price_above',label:'股價高於',unit:'USD',type:'number'},
+    {key:'price_below',label:'股價低於',unit:'USD',type:'number'},
+    {key:'rsi_above',label:'RSI 高於',type:'number'},
+    {key:'resonance_min',label:'共振至少',unit:'/8',type:'number'},
+    {key:'patterns_min',label:'形態至少',unit:'個',type:'number'},
+    {key:'new_patterns',label:'有新形態出現（3 日內）',type:'bool'}
+  ]);
+
+  const body = fields.map(f=>{
+    if(f.type==='bool'){
+      return `<div class="toggle-row"><span style="font-size:12px">${esc(f.label)}</span>
+        <div class="sw ${rules[f.key]?'on':''}" data-bool="${f.key}" onclick="this.classList.toggle('on')"></div></div>`;
+    }
+    return `<div class="fld"><label>${esc(f.label)}${f.unit?' ('+f.unit+')':''}</label>
+      <input type="number" step="${f.step||1}" ${f.min!=null?'min='+f.min:''} ${f.max!=null?'max='+f.max:''}
+        data-key="${f.key}" value="${rules[f.key]!=null?rules[f.key]:''}" placeholder="留空 = 不設定"></div>`;
+  }).join('');
+
+  const modal = document.createElement('div');
+  modal.className='modal-bg';
+  modal.innerHTML = `<div class="modal">
+    <div class="modal-h"><div class="card-t">${esc(ticker)} 嘅警示條件</div>
+      <button class="chip-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-b">
+      ${body}
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button class="chip-btn on" id="savealert" style="flex:1;justify-content:center">儲存</button>
+        <button class="chip-btn" id="clearalert" style="flex:1;justify-content:center">清除條件</button>
+      </div>
+      <div class="hint" style="margin-top:10px;font-size:10px;color:var(--faint)">
+        所有條件都達到才算「全部觸發」。留空嘅條件會被忽略。
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  modal.onclick = e => { if(e.target===modal) modal.remove(); };
+
+  modal.querySelector('#savealert').onclick = ()=>{
+    const nr = {};
+    modal.querySelectorAll('input[data-key]').forEach(inp=>{
+      const v = inp.value.trim();
+      if(v !== '' && !isNaN(Number(v))) nr[inp.dataset.key] = Number(v);
+    });
+    modal.querySelectorAll('.sw[data-bool]').forEach(sw=>{
+      if(sw.classList.contains('on')) nr[sw.dataset.bool] = true;
+    });
+    w.rules = nr;
+    saveWatch();
+    modal.remove();
+    renderWatchlist(true);
+  };
+  modal.querySelector('#clearalert').onclick = ()=>{
+    w.rules = {};
+    saveWatch();
+    modal.remove();
+    renderWatchlist(true);
+  };
+}
+
+/* 股票卡片／詳情頁用嘅星號按鈕 */
+function starBtn(ticker, name){
+  loadWatch();
+  const on = isWatched(ticker);
+  return `<button class="star ${on?'on':''}" data-star="${esc(ticker)}" data-name="${esc(name||ticker)}"
+    title="${on?'取消自選':'加入自選'}" onclick="event.stopPropagation(); starClick(this)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+  </button>`;
+}
+function starClick(el){
+  const t = el.dataset.star, n = el.dataset.name;
+  const on = toggleWatch(t, n);
+  el.classList.toggle('on', on);
+  el.querySelector('svg').setAttribute('fill', on?'currentColor':'none');
+  el.title = on?'取消自選':'加入自選';
+}
+
+/* ---------- 回測頁 ---------- */
+let BT = null;
+let WDATA = null;
+let CHANGES = null;
+let BTSORT = 'd20';
+let BTBUG = false;
+
+async function renderBacktest(force=false){
+  document.title='形態回測 · 美股分析';
+  app.innerHTML=`
+    <div class="hero">
+      <div>
+        <h1>形態歷史回測</h1>
+        <p>邊個形態真係有用？用過去 2 年數據，睇每個形態觸發之後 5 / 10 / 20 日嘅表現。</p>
+      </div>
+      <div class="hero-meta">
+        <div class="live"><span class="live-dot"></span>統計驗證</div>
+        <div id="bt-updated" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div id="bt-body"><div class="loading-pad"><div class="spinner"></div>
+      正在計算歷史回測…<br>
+      <span style="font-size:11.5px;color:var(--faint);margin-top:6px;display:block">第一次約需 1-2 分鐘（會快取 6 小時）</span>
+    </div></div>`;
+  try{
+    if(!BT || force){
+      const r = await fetch('/api/backtest'+(force?'?refresh=true':''));
+      if(!r.ok) throw new Error('回測失敗');
+      BT = await r.json();
+    }
+    // 並行攞權重同等級變化
+    fetch('/api/weights').then(r=>r.ok?r.json():null).then(x=>{
+      if(x){ WDATA = x; const el=document.getElementById('weight-panel'); if(el) drawWeights(); }
+    }).catch(()=>{});
+    fetch('/api/backtest/changes').then(r=>r.ok?r.json():null).then(x=>{
+      if(x){ CHANGES = x; const el=document.getElementById('change-panel'); if(el) drawChanges(); }
+    }).catch(()=>{});
+    drawBacktest();
+  }catch(e){
+    $('#bt-body').innerHTML=`<div style="padding:20px"><div class="err-box">${esc(e.message)}</div></div>`;
+  }
+}
+
+function btGradeCls(g){ return g==='A'?'gA':g==='B'?'gB':g==='C'?'gC':g==='D'?'gD':'gQ'; }
+
+function drawBacktest(){
+  const d = BT;
+  $('#bt-updated').textContent = '產生於 ' + d.generated + (d.cached?'（快取）':'');
+  const base20 = d.baseline['20']?.avg || 0;
+  const sorted = (d.patterns||[]).slice().sort((a,b)=>{
+    const av = a[BTSORT]?.avg ?? -999, bv = b[BTSORT]?.avg ?? -999;
+    return bv - av;
+  });
+  const good = d.patterns.filter(p=>p.grade==='A'||p.grade==='B');
+  const bad = d.patterns.filter(p=>p.grade==='D');
+  const unknown = d.patterns.filter(p=>p.grade==='?');
+
+  const rows = sorted.map(p=>{
+    const s20 = p['d20'] || {};
+    const win = s20.win ?? 0;
+    return `<tr>
+      <td style="padding-left:20px"><div class="tk-sym">${esc(p.name_zh)}</div>
+        <div class="tk-name" style="max-width:180px">${esc(p.pattern)}</div></td>
+      <td><span class="bt-grade ${btGradeCls(p.grade)}">${p.grade}</span></td>
+      <td style="font-weight:700;color:${(s20.avg??0)>=0?'#4ade80':'#f87171'}">${s20.avg!=null?(s20.avg>=0?'+':'')+s20.avg+'%':'—'}</td>
+      <td><span class="winbar"><i style="width:${Math.max(0,Math.min(100,win))}%"></i></span><b>${s20.win??'—'}%</b></td>
+      <td class="${(p.excess20??0)>=0?'pos':'neg'}" style="font-weight:600">${p.excess20!=null?(p.excess20>=0?'+':'')+p.excess20+'%':'—'}</td>
+      <td style="color:var(--faint)">${s20.n??0}</td>
+      <td style="padding-right:20px">
+        <span class="patable" data-p="${esc(p.pattern)}" style="cursor:help;font-size:10.5px;color:var(--muted)">?</span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const groupRows = (d.groups||[]).map(g=>{
+    const s20 = g['d20']||{};
+    const zh = (window.PATGROUPNAME||{})[g.group] || g.group;
+    return `<tr>
+      <td style="padding-left:20px"><b>${esc(zh)}</b></td>
+      <td style="font-weight:700;color:${(s20.avg??0)>=0?'#4ade80':'#f87171'}">${s20.avg!=null?(s20.avg>=0?'+':'')+s20.avg+'%':'—'}</td>
+      <td>${s20.win??'—'}%</td>
+      <td class="${(g.excess20??0)>=0?'pos':'neg'}" style="font-weight:600">${g.excess20!=null?(g.excess20>=0?'+':'')+g.excess20+'%':'—'}</td>
+      <td style="color:var(--faint)">${s20.n??0}</td>
+      <td style="padding-right:20px"><span class="bt-grade ${btGradeCls(g.grade)}">${g.grade}</span></td>
+    </tr>`;
+  }).join('');
+
+  const resoRows = (d.resonance||[]).map(r=>{
+    const s20 = r['d20']||{};
+    const col = r.level>=6?'#c4b5fd':r.level>=4?'#4ade80':r.level>=2?'#fbbf24':'#94a3b8';
+    return `<tr>
+      <td style="padding-left:20px"><b style="color:${col}">${r.level}/8</b></td>
+      <td style="font-weight:700;color:${(s20.avg??0)>=0?'#4ade80':'#f87171'}">${s20.avg!=null?(s20.avg>=0?'+':'')+s20.avg+'%':'—'}</td>
+      <td>${s20.win??'—'}%</td>
+      <td class="${(r.excess20??0)>=0?'pos':'neg'}" style="font-weight:600">${r.excess20!=null?(r.excess20>=0?'+':'')+r.excess20+'%':'—'}</td>
+      <td style="padding-right:20px;color:var(--faint)">${r.n}</td>
+    </tr>`;
+  }).join('');
+
+  $('#bt-body').innerHTML = `
+    <div class="stats-row" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat"><div class="stat-k">有效形態</div><div class="stat-v" style="color:#4ade80">${good.length}</div><div class="stat-s">A/B 級（勝率 ≥55%）</div></div>
+      <div class="stat"><div class="stat-k">冇用形態</div><div class="stat-v" style="color:#f87171">${bad.length}</div><div class="stat-s">D 級（勝率 &lt;50%）</div></div>
+      <div class="stat"><div class="stat-k">樣本不足</div><div class="stat-v" style="color:#94a3b8">${unknown.length}</div><div class="stat-s">少於 100 次觸發</div></div>
+      <div class="stat"><div class="stat-k">基準回報</div><div class="stat-v" style="color:var(--cyan)">${base20>=0?'+':''}${base20.toFixed(2)}%</div><div class="stat-s">20 日 · ${d.baseline['20']?.n||0} 個樣本</div></div>
+    </div>
+
+    <div class="card table-card" style="margin-bottom:16px">
+      <div class="card-h" style="padding-bottom:10px">
+        <div class="card-t">45 個形態排名（20 日表現）</div>
+        <div class="card-sub">超額＝相對同期全部股票平均嘅差距</div>
+      </div>
+      <div class="table-scroll"><table>
+        <thead><tr>
+          <th style="padding-left:20px">形態</th><th>評級</th><th>平均回報</th><th>勝率</th><th>超額</th><th>樣本</th><th style="padding-right:20px"></th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="table-note">
+        評級：<b class="gA" style="padding:1px 6px;border-radius:4px">A</b> 勝率≥60% 及 平均≥+1.5% ·
+        <b class="gB" style="padding:1px 6px;border-radius:4px">B</b> 勝率≥55% ·
+        <b class="gC" style="padding:1px 6px;border-radius:4px">C</b> 勝率≥50% ·
+        <b class="gD" style="padding:1px 6px;border-radius:4px">D</b> 勝率&lt;50% ·
+        <b class="gQ" style="padding:1px 6px;border-radius:4px">?</b> 樣本&lt;100
+      </div>
+    </div>
+
+    <div id="weight-panel"></div>
+    <div id="change-panel"></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="card table-card">
+        <div class="card-h" style="padding-bottom:10px"><div class="card-t">8 個維度表現</div>
+          <div class="card-sub">邊個技術維度最有預測力</div></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th style="padding-left:20px">維度</th><th>20日</th><th>勝率</th><th>超額</th><th>樣本</th><th style="padding-right:20px">評級</th></tr></thead>
+          <tbody>${groupRows}</tbody>
+        </table></div>
+      </div>
+      <div class="card table-card">
+        <div class="card-h" style="padding-bottom:10px"><div class="card-t">共振分數驗證</div>
+          <div class="card-sub">越多維度確認，回報係唔係越好？</div></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th style="padding-left:20px">共振</th><th>20日</th><th>勝率</th><th>超額</th><th style="padding-right:20px">樣本</th></tr></thead>
+          <tbody>${resoRows}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+
+  // tooltip 解釋
+  document.querySelectorAll('.patable').forEach(el=>{
+    el.addEventListener('mouseenter', e=>{
+      const p = (d.patterns||[]).find(x=>x.pattern===el.dataset.p);
+      if(!p || !_tipEl) return;
+      const s20 = p['d20']||{};
+      _tipEl.innerHTML = `<b>${esc(p.name_zh)}</b>
+        <div style="font-size:10.5px;color:#94a3b8;margin-bottom:4px">${esc(p.pattern)}</div>
+        <div>${esc(p.help||'')}</div>
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.1);font-size:10.5px">
+          20日平均 <b style="color:${(s20.avg??0)>=0?'#4ade80':'#f87171'}">${s20.avg!=null?(s20.avg>=0?'+':'')+s20.avg+'%':'—'}</b>
+          · 勝率 ${s20.win??'—'}% · 樣本 ${s20.n??0}<br>
+          最佳 ${s20.best??'—'}% · 最差 ${s20.worst??'—'}%
+        </div>`;
+      _tipEl.classList.add('show');
+      positionTip(e);
+    });
+    el.addEventListener('mouseleave', ()=>{ if(_tipEl) _tipEl.classList.remove('show'); });
+  });
+}
+
+/* ---------- 市場熱力圖 ---------- */
+let MKT = null;
+
+function heatColor(v, lo=-20, hi=80){
+  // 由深紅 → 灰 → 深綠
+  const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  if(t < .5){ const k = t/.5; return `rgb(${Math.round(60+40*k)},${Math.round(30+22*k)},${Math.round(42+18*k)})`; }
+  const k = (t-.5)/.5;
+  return `rgba(${Math.round(22+8*k)},${Math.round(90+70*k)},${Math.round(70+40*k)},${(0.18+0.42*k).toFixed(2)})`;
+}
+
+async function renderMarket(force=false){
+  document.title='行業熱力圖 · 美股分析';
+  app.innerHTML=`
+    <div class="hero">
+      <div>
+        <h1>市場熱力圖</h1>
+        <p>11 個 GICS 板塊嘅技術強度。先揀強勢板塊，再揀板塊內最強嘅股票。</p>
+      </div>
+      <div class="hero-meta">
+        <div class="live"><span class="live-dot"></span>即時</div>
+        <div id="mkt-updated" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div id="mkt-body"><div class="loading-pad"><div class="spinner"></div>正在計算行業強度…</div></div>`;
+  try{
+    if(!MKT || force){
+      const r = await fetch('/api/market'+(force?'?refresh=true':''));
+      if(!r.ok) throw new Error('載入失敗');
+      MKT = await r.json();
+    }
+    drawMarket();
+  }catch(e){
+    $('#mkt-body').innerHTML=`<div style="padding:20px"><div class="err-box">${esc(e.message)}</div></div>`;
+  }
+}
+
+function drawMarket(){
+  const d = MKT;
+  $('#mkt-updated').textContent = '更新 ' + d.updated;
+  const has = d.sectors.filter(s=>s.count>0);
+  const s = d.summary;
+
+  const cells = has.map(sec=>{
+    const c = heatColor(sec.avg_reso ?? 0, 20, 80);
+    const isStrong = (sec.avg_reso ?? 0) >= 60;
+    return `<div class="heat-cell" style="background:${c}${isStrong?';box-shadow:0 0 0 1px rgba(34,197,94,.3) inset':''}"
+              data-sector="${esc(sec.sector)}">
+      <div class="heat-name">${esc(sec.name_zh)}</div>
+      <div class="heat-count">${sec.count} 隻股票</div>
+      <div class="heat-metrics">
+        <div class="heat-row"><span>共振</span><b>${sec.avg_reso ?? '—'}</b></div>
+        <div class="heat-row"><span>技術分</span><b>${sec.avg_score ?? '—'}</b></div>
+        <div class="heat-row"><span>強力股</span><b>${sec.hot_pct ?? '—'}%</b></div>
+        <div class="heat-row"><span>一個月</span><b style="color:${(sec.avg_r1m??0)>=0?'#4ade80':'#f87171'}">${sec.avg_r1m!=null?(sec.avg_r1m>=0?'+':'')+sec.avg_r1m+'%':'—'}</b></div>
+      </div>
+      <div class="heat-bar"><i style="width:${sec.avg_reso??0}%;background:${isStrong?'#4ade80':'#64748b'}"></i></div>
+    </div>`;
+  }).join('');
+
+  const noData = d.sectors.filter(x=>x.count===0);
+
+  const rsRows = (d.top_rs||[]).slice(0,15).map((t,i)=>`
+    <tr data-t="${esc(t.ticker)}">
+      <td style="padding-left:20px"><span class="rank">${i+1}</span></td>
+      <td><div class="tk-sym">${esc(t.ticker)}</div><div class="tk-name">${esc(t.name||'')}</div></td>
+      <td class="price-cell">${money(t.price||0)}</td>
+      <td style="font-weight:700;color:${(t.rs_rating??0)>=80?'#4ade80':(t.rs_rating??0)>=60?'#7dd3fc':'var(--muted)'}">${t.rs_rating??'—'}</td>
+      <td class="${cls(t.r1m)}" style="font-weight:600">${pct(t.r1m)}</td>
+      <td>${pcBadge(t.pattern_count||0)}</td>
+      <td>${resoDisplay({resonance_hit:Array(t.resonance?Math.round(t.resonance/12.5):0).fill('x'),resonance_level:t.resonance>=75?'strong':t.resonance>=50?'medium':'weak'}, true)}</td>
+    </tr>`).join('');
+
+  const volRows = (d.volume_anomalies||[]).slice(0,12).map(t=>`
+    <tr data-t="${esc(t.ticker)}">
+      <td style="padding-left:20px"><div class="tk-sym">${esc(t.ticker)}</div><div class="tk-name">${esc(t.name||'')}</div></td>
+      <td class="price-cell">${money(t.price||0)}</td>
+      <td><b style="color:${(t.vol_ratio??0)>=3?'#f87171':(t.vol_ratio??0)>=2?'#fbbf24':'#4ade80'}">${t.vol_ratio ?? '—'}x</b></td>
+      <td class="${cls(t.change_pct)}" style="font-weight:600">${pct(t.change_pct)}</td>
+      <td style="padding-right:20px">${pcBadge(t.pattern_count||0)}</td>
+    </tr>`).join('');
+
+  $('#mkt-body').innerHTML = `
+    <div class="stats-row" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat"><div class="stat-k">強勢板塊</div><div class="stat-v" style="color:#4ade80">${s.strong_sectors.length}</div><div class="stat-s">${s.strong_sectors.slice(0,3).join('、')||'冇'}</div></div>
+      <div class="stat"><div class="stat-k">已分析股票</div><div class="stat-v">${s.stocks}</div><div class="stat-s">${s.known_sectors} 個板塊</div></div>
+      <div class="stat"><div class="stat-k">量能警示</div><div class="stat-v" style="color:#fbbf24">${s.vol_alerts}</div><div class="stat-s">成交量 ≥ 2x 平均</div></div>
+      <div class="stat"><div class="stat-k">最強板塊</div><div class="stat-v" style="color:var(--cyan);font-size:17px">${esc(has[0]?has[0].name_zh:'—')}</div><div class="stat-s">${has[0]?('共振 '+has[0].avg_reso):''}</div></div>
+    </div>
+
+    <div class="card table-card" style="margin-bottom:16px">
+      <div class="card-h" style="padding-bottom:0"><div class="card-t">板塊熱力（按平均共振排序）</div>
+        <div class="card-sub">顏色越綠＝越多股票同時有多個維度確認</div></div>
+      <div class="heat-grid">${cells}</div>
+      ${noData.length?`<div class="table-note">未有行業資料：${noData.map(x=>esc(x.name_zh)).join('、')}</div>`:''}
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="card table-card">
+        <div class="card-h" style="padding-bottom:10px"><div class="card-t">相對強弱 Top 15</div>
+          <div class="card-sub">vs SPY · RS 越高＝跑贏大市越多</div></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th></th><th>股票</th><th>股價</th><th>RS</th><th>一個月</th><th>形態</th><th style="padding-right:20px">共振</th></tr></thead>
+          <tbody>${rsRows||'<tr><td colspan="7" style="padding:20px;text-align:center;color:var(--faint)">冇數據</td></tr>'}</tbody>
+        </table></div>
+      </div>
+
+      <div class="card table-card">
+        <div class="card-h" style="padding-bottom:10px"><div class="card-t">量能異常</div>
+          <div class="card-sub">今日成交量 vs 20 日平均</div></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th></th><th>股價</th><th>量能</th><th>一日</th><th style="padding-right:20px">形態</th></tr></thead>
+          <tbody>${volRows||'<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--faint)">暫時冇異常量能</td></tr>'}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+
+  document.querySelectorAll('#mkt-body tr[data-t]').forEach(tr=>{
+    tr.onclick=()=>go('#/'+tr.dataset.t);
+  });
+  document.querySelectorAll('.heat-cell[data-sector]').forEach(el=>{
+    el.onclick=()=>{ F.sector = el.dataset.sector; go('#/'); };
+  });
+}
+
+/* ---------- pattern scan view ---------- */
+let PSCAN = null;
+let PGROUP = {};
+const PF = { group:'all', minCount:10, q:'' };
+const GROUP_LABEL = {chart:'圖表形態', ma:'均線形態', momentum:'動能指標', trend:'趨勢強度',
+  volume:'成交量', volatility:'波動率', candle:'K線形態', breakout:'突破形態',
+  trend_simple:'基本趨勢', other:'其他'};
+
+async function renderPatterns(force=false){
+  document.title='技術形態掃描 · 美股分析';
+  app.innerHTML=`
+    <div class="hero">
+      <div>
+        <h1>技術形態掃描</h1>
+        <p>一次過掃描 450+ 隻股票嘅 45 種技術形態。形態越多代表越多指標同時確認上升趨勢。</p>
+      </div>
+      <div class="hero-meta">
+        <div class="live"><span class="live-dot"></span>即時掃描</div>
+        <div id="pat-updated" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div class="stats-row" id="pat-stats"></div>
+    <div class="card table-card">
+      <div class="card-h" style="padding-bottom:10px">
+        <div class="card-t">按形態數量排名</div>
+        <div class="card-sub" id="pat-note"></div>
+      </div>
+      <div class="filters">
+        <div class="chips" id="pat-groups">
+          <button class="chip-btn on" data-g="all">全部</button>
+          <button class="chip-btn" data-g="chart">圖表形態</button>
+          <button class="chip-btn" data-g="momentum">動能</button>
+          <button class="chip-btn" data-g="volume">成交量</button>
+          <button class="chip-btn" data-g="breakout">突破</button>
+          <button class="chip-btn" data-g="candle">K線</button>
+        </div>
+        <div class="chips" id="pat-counts">
+          <button class="chip-btn on" data-min="10">10+ 個</button>
+          <button class="chip-btn" data-min="15">15+ 個</button>
+          <button class="chip-btn" data-min="20">20+ 個</button>
+          <button class="chip-btn" data-min="0">全部</button>
+        </div>
+        <div class="f-spacer"></div>
+        <div class="mini-search">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input class="f-input" id="pat-q" placeholder="篩選代號…" autocomplete="off">
+        </div>
+        <a href="/api/patterns.csv" download class="icon-btn" title="匯出 CSV" style="text-decoration:none">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        </a>
+      </div>
+      <div id="pat-body"><div class="loading-pad"><div class="spinner"></div>正在掃描全部股票嘅技術形態…<br>
+        <span style="font-size:11.5px;color:var(--faint);margin-top:6px;display:block">45 種形態 · 約 6 秒（有快取）</span></div></div>
+    </div>`;
+
+  document.querySelectorAll('#pat-groups .chip-btn').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#pat-groups .chip-btn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); PF.group=b.dataset.g; drawPatterns();
+  });
+  document.querySelectorAll('#pat-counts .chip-btn').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#pat-counts .chip-btn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); PF.minCount=Number(b.dataset.min); drawPatterns();
+  });
+  const pq = $('#pat-q');
+  if(pq) pq.oninput = e => { PF.q = e.target.value.trim().toUpperCase(); drawPatterns(); };
+
+  try{
+    if(!PSCAN || force){
+      const r = await fetch('/api/patterns'+(force?'?refresh=true':''));
+      if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||'掃描失敗');
+      PSCAN = await r.json();
+    }
+    PGROUP = PSCAN.pattern_group || {};
+    drawPatternStats();
+    drawPatterns();
+  }catch(e){
+    $('#pat-body').innerHTML=`<div style="padding:20px"><div class="err-box">形態掃描失敗：${esc(e.message)}</div></div>`;
+  }
+}
+
+function drawPatternStats(){
+  const d = PSCAN;
+  $('#pat-updated').textContent = '更新 ' + d.updated;
+  $('#pat-note').textContent = `${d.scanned} 隻掃描 · ${d.matched} 隻有形態 · ${d.total_pattern_types} 種形態`;
+  const strong = d.rows.filter(r=>r.count>=20).length;
+  const avg = d.rows.length ? (d.rows.reduce((a,r)=>a+r.count,0)/d.rows.length).toFixed(1) : 0;
+  const top = d.rows[0];
+  $('#pat-stats').innerHTML=`
+    <div class="stat"><div class="stat-k">掃描股票</div><div class="stat-v">${d.scanned}</div><div class="stat-s">${d.matched} 隻有形態</div></div>
+    <div class="stat"><div class="stat-k">平均形態數</div><div class="stat-v">${avg}</div><div class="stat-s">每隻有形態嘅股票</div></div>
+    <div class="stat"><div class="stat-k">強力訊號</div><div class="stat-v" style="color:#a78bfa">${strong}</div><div class="stat-s">20+ 個形態</div></div>
+    <div class="stat"><div class="stat-k">最多形態</div><div class="stat-v" style="color:var(--cyan)">${top?esc(top.ticker):'—'}</div><div class="stat-s">${top?top.count+' 個形態':''}</div></div>`;
+}
+
+function drawPatterns(){
+  let rows = (PSCAN.rows||[]).slice();
+  if(PF.group!=='all') rows = rows.filter(r=>r.groups[PF.group]);
+  rows = rows.filter(r=>r.count >= PF.minCount);
+  if(PF.q) rows = rows.filter(r=>r.ticker.includes(PF.q) || (r.name||'').toUpperCase().includes(PF.q));
+
+  if(!rows.length){
+    $('#pat-body').innerHTML='<div class="loading-pad">冇股票符合呢個條件。試下調低「形態數量」要求。</div>';
+    return;
+  }
+
+  $('#pat-body').innerHTML=`
+    <div class="table-scroll">
+    <table>
+      <thead><tr>
+        <th>公司</th><th>股價</th><th>一日</th><th style="text-align:left;padding-left:12px">偵測到嘅形態</th><th style="padding-right:20px">數量</th>
+      </tr></thead>
+      <tbody>
+      ${rows.map(r=>{
+        const shown = PF.group==='all' ? r.patterns : (r.groups[PF.group]||[]);
+        const tags = shown.slice(0,8).map(en=>patTag(en, {grp: PF.group!=='all' ? PF.group : null})).join('');
+        const more = shown.length>8 ? `<span class="pat pat-other">+${shown.length-8}</span>` : '';
+        return `<tr data-t="${esc(r.ticker)}">
+          <td><div class="tk"><div><div class="tk-sym">${esc(r.ticker)}${r.type!=='stock'?` <span class="chip" style="font-size:9px;padding:0 5px">${esc(r.type.toUpperCase())}</span>`:''}</div>
+            <div class="tk-name">${esc(r.name)}</div></div>${starBtn(r.ticker, r.name)}</div></td>
+          <td class="price-cell">${money(r.price)}</td>
+          <td class="${cls(r.change_pct)}" style="font-weight:600">${pct(r.change_pct)}</td>
+          <td style="text-align:left;padding-left:12px"><div class="pat-tags">${tags}${more}</div></td>
+          <td style="padding-right:20px"><span class="strength" style="color:${r.count>=20?'#a78bfa':r.count>=15?'#38bdf8':'#94a3b8'}">${r.count}</span></td>
+        </tr>`;}).join('')}
+      </tbody>
+    </table>
+    </div>
+    <div class="table-note">
+      顯示 <b>${rows.length}</b> 隻股票。形態係規則式偵測，數量多唔代表一定會升，只代表多個指標同時指向上升。
+      ${PF.minCount>0?'現時只顯示 '+PF.minCount+' 個形態以上。':''}
+    </div>`;
+  $('#pat-body').querySelectorAll('tr[data-t]').forEach(tr=>{
+    tr.onclick=()=>go('#/'+tr.dataset.t);
+  });
+  const pq = $('#pat-q');
+  if(pq) pq.oninput = e => { PF.q = e.target.value.trim().toUpperCase(); drawPatterns(); };
+}
+
+/* ---------- detail view ---------- */
+async function renderDetail(ticker, force=false){
+  app.innerHTML=`
+    <button class="back" onclick="go('#/')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      全部股票
+    </button>
+    <div class="loading-pad" style="padding-top:24px"><div class="spinner"></div>正在分析 ${esc(ticker)} — 攞緊價格歷史、技術指標同財務數據…</div>`;
+  let d;
+  extra = null; expData = null; tgtData = null;
+  // 並行攞量能／相對強弱／形態新舊／預期回報／止蝕目標
+  fetch('/api/stock/'+encodeURIComponent(ticker)+'/extra')
+    .then(r=>r.ok?r.json():null).then(x=>{ extra = x; }).catch(()=>{});
+  fetch('/api/expectancy/'+encodeURIComponent(ticker))
+    .then(r=>r.ok?r.json():null).then(x=>{ expData = x; }).catch(()=>{});
+  fetch('/api/targets/'+encodeURIComponent(ticker))
+    .then(r=>r.ok?r.json():null).then(x=>{ tgtData = x; }).catch(()=>{});
+  try{
+    const params = new URLSearchParams({lang:'zh'});
+    if(force) params.set('refresh','true');
+    const r=await fetch('/api/stock/'+encodeURIComponent(ticker)+'?'+params.toString());
+    if(!r.ok){let msg='Analysis failed'; try{msg=(await r.json()).detail||msg;}catch(_){}
+      throw new Error(msg);}
+    d=await r.json();
+  }catch(e){
+    app.innerHTML=`<button class="back" onclick="go('#/')">← All tickers</button>
+      <div class="err-box"><b>${esc(ticker)}</b> — ${esc(e.message)}</div>
+      <div class="card note">請確認股票代號（只支援美股，例如 AAPL、MSFT、BRK-B）。如果代號正確，可能係數據供應商限制咗請求 — 等一分鐘再㩒重新整理掣。</div>`;
+    return;
+  }
+  drawDetail(d);
+}
+
+function drawDetail(d){
+  document.title=`${d.ticker} · 美股分析`;
+  const t=d.technical, f=d.fundamental, v=d.verdict;
+  const chgCls=cls(d.change_pct);
+  const circ=2*Math.PI*26;
+  const dash=circ*(v.score/100);
+  const rsiVal=t.rsi;
+  const w52=t.w52||{};
+  const retCells=[['一日',t.returns['1D']],['一週',t.returns['1W']],['一個月',t.returns['1M']],['三個月',t.returns['3M']],
+    ['半年',t.returns['6M']],['一年',t.returns['1Y']],['三年',t.perf_3y],['距52週高',w52.high&&d.price?((d.price/w52.high-1)*100):null]]
+    .map(([k,x])=>`<div class="ret"><div class="ret-k">${k}</div><div class="ret-v ${cls(x)}">${pct(x)}</div></div>`).join('');
+
+  const metricCards=(f.metrics||[]).map(m=>`
+    <div class="metric">
+      <div class="metric-k"><span>${esc(m.name_zh||m.name)}</span><span style="color:${TONE[m.tone]?TONE[m.tone][0]:'#64748b'}">${m.points>0?'+':''}${m.points||''}</span></div>
+      <div class="metric-v">${fmtMetric(m.value,m.fmt)}</div>
+      <div class="metric-vt" style="color:${TONE[m.tone]?TONE[m.tone][0]:'#64748b'}">${esc(m.verdict_zh||m.verdict)}${(m.hint_zh||m.hint)?' · '+esc(m.hint_zh||m.hint):''}</div>
+    </div>`).join('');
+
+  const pat = d.patterns;
+  let patCard = '';
+  if(pat && pat.groups){
+    const blocks = Object.entries(pat.groups).map(([g,info])=>`
+      <div style="margin-bottom:10px">
+        <div style="font-size:10.5px;font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;margin-bottom:5px">${esc(info.name)}</div>
+        <div class="pat-tags">${(pat.patterns||[]).filter(en=>(pat.group||{})[en]===g).map(en=>patTag(en,{grp:g})).join('')}</div>
+      </div>`).join('');
+    patCard = `<div class="card">
+      <div class="card-h" style="padding-bottom:0"><div class="card-t">技術形態偵測</div>
+        <div class="card-sub">偵測到 <b style="color:${pat.count>=15?'#a78bfa':'#38bdf8'}">${pat.count}</b> 個形態${pat.strong?' · <span style="color:#a78bfa">強力訊號</span>':''}</div></div>
+      <div style="padding:12px 20px 6px">${blocks}</div>
+      <div class="note">形態偵測用嚟確認多個指標係咪同時指向上升趨勢。數量越多，技術面越一致。</div>
+    </div>`;
+  }
+
+  const sigRows=(t.signals||[]).map(s=>{
+    const c=TONE[s.tone]||TONE.neutral;
+    return `<div class="sig-row">
+      <div class="sig-ic" style="background:${c[0]}1f;color:${c[0]}">${c[1]}</div>
+      <div class="sig-name">${esc(s.name_zh||s.name)}</div>
+      <div class="sig-detail"><b style="color:${c[0]}">${esc(s.verdict_zh||s.verdict)}</b> — ${esc(s.detail_zh||s.detail)}</div>
+      <div class="sig-pts" style="color:${s.points>0?'#4ade80':s.points<0?'#f87171':'var(--faint)'}">${s.points>0?'+':''}${s.points||0}</div>
+    </div>`;}).join('');
+
+  const up=f.up||{};
+  const targetRow = up.mean?`
+    <div class="kv"><span class="k">分析師目標價（平均）</span><span class="v">${money(up.mean)} <span class="${cls(up.upside)}" style="font-size:11.5px">(${pct(up.upside)})</span></span></div>
+    <div class="kv"><span class="k">目標價區間</span><span class="v" style="font-size:12px">${money(up.low)} – ${money(up.high)}</span></div>`:'';
+
+  app.innerHTML=`
+    <button class="back" onclick="go('#/')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      全部股票
+    </button>
+
+    <div class="stock-head">
+      <div class="sh-left">
+        <div class="logo-tile">${esc(d.ticker.slice(0,4))}</div>
+        <div>
+          <div class="sh-ticker" style="display:flex;align-items:center;gap:8px">${esc(d.ticker)}${starBtn(d.ticker, d.ticker)}</div>
+          <div class="sh-name">${esc(d.name)}</div>
+          <div class="sh-chips">
+            ${d.exchange?`<span class="chip">${esc(d.exchange)}</span>`:''}
+            ${(d.sector_zh||d.sector)?`<span class="chip">${esc(d.sector_zh||d.sector)}</span>`:''}
+            ${(d.industry_zh||d.industry)&&d.industry_zh?`<span class="chip">${esc(d.industry_zh)}</span>`:''}
+            ${d.market_cap?`<span class="chip">${esc(d.market_cap)} mkt cap</span>`:''}
+          </div>
+          <div style="margin-top:8px;display:flex;gap:6px">
+            <button class="chip-btn" onclick="exportReport('${esc(d.ticker)}')" style="font-size:10.5px;padding:3px 9px">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:3px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+              匯出報告
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="sh-right">
+        <div>
+          <div class="px-big">${money(d.price)}</div>
+          <div class="px-change ${chgCls}">${(d.change||0)>=0?'+':''}${money(Math.abs(d.change||0))} (${pct(d.change_pct)}) 今日</div>
+        </div>
+        <div class="ring-wrap">
+          <svg width="60" height="60" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="#1a2740" stroke-width="6"/>
+            <circle cx="32" cy="32" r="26" fill="none" stroke="${scoreColor(v.score)}" stroke-width="6"
+              stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"
+              transform="rotate(-90 32 32)"/>
+            <text x="32" y="37" text-anchor="middle" fill="#e8eefb" font-size="15" font-weight="800" font-family="inherit">${Math.round(v.score)}</text>
+          </svg>
+          <div class="ring-txt">
+            <div class="rl">綜合評分</div>
+            <div class="rv" style="color:${scoreColor(v.score)}">${esc(v.label_zh||v.label)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="stack">
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">股價 · 一年日線</div>
+            <div class="card-sub">截至 ${esc(d.as_of)} 收市</div></div>
+          <div class="chart-body">${d.charts.price}</div>
+          <div class="legend">
+            <span class="lg"><i style="background:#5b8def"></i>收市價</span>
+            <span class="lg"><i style="background:#f59e0b"></i>MA20</span>
+            <span class="lg"><i style="background:#38bdf8"></i>MA50</span>
+            <span class="lg"><i style="background:#a78bfa"></i>MA200</span>
+          </div>
+          <div class="sub-label">RSI（14日）· 超買 70 ／ 超賣 30</div>
+          <div class="chart-body" style="padding-top:0">${d.charts.rsi}</div>
+          <div class="sub-label" style="padding-top:8px">MACD (12,26,9)</div>
+          <div class="chart-body" style="padding-top:0;padding-bottom:14px">${d.charts.macd}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-h" style="padding-bottom:0"><div class="card-t">技術訊號</div>
+            <div class="card-sub">${t.label_zh||t.label} · ${Math.round(t.score)}/100</div></div>
+          ${sigRows}
+          <div class="note">根據趨勢、動能、隨機指標同資金流嘅規則式判讀。適合用來掌握入市時機，唔應該單靠佢做長期判斷。</div>
+        </div>
+
+        ${patCard}
+
+        <div class="card" id="extra-card"><div style="padding:16px 20px;color:var(--faint);font-size:12px">量能 · 相對強弱 · 形態新舊 載入中…</div></div>
+
+        <div class="card" id="exp-card"><div style="padding:16px 20px;color:var(--faint);font-size:12px">歷史預期回報 載入中…</div></div>
+        <div class="card" id="tgt-card"><div style="padding:16px 20px;color:var(--faint);font-size:12px">止蝕／目標價 載入中…</div></div>
+
+        <div class="card">
+          <div class="card-h" style="padding-bottom:0"><div class="card-t">基本面指標</div>
+            <div class="card-sub">${esc(f.label_zh||f.label)} · ${Math.round(f.score)}/100</div></div>
+          <div class="metrics-grid">${metricCards||'<div class="muted">呢隻股票冇基本面數據（可能係 ETF 或加密貨幣）。</div>'}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-h" style="padding-bottom:0"><div class="card-t">累積回報</div></div>
+          <div class="ret-grid">${retCells}</div>
+        </div>
+
+      </div>
+
+      <div class="stack">
+
+        <div class="card verdict-card">
+          <div class="vc-top">
+            <div class="vc-grade ${gradeCls(v.grade)}">${esc(v.grade)}</div>
+            <div>
+              <div class="vc-label" style="color:${scoreColor(v.score)}">${esc(v.label_zh||v.label)}</div>
+              <div class="vc-score">綜合評分 ${Math.round(v.score)}/100</div>
+            </div>
+          </div>
+          <div class="split">
+            <div class="split-box">
+              <div class="split-k"><span>技術面</span><span>權重 55%</span></div>
+              <div class="split-v" style="color:${scoreColor(t.score)}">${Math.round(t.score)}</div>
+              <div class="bar"><i style="width:${t.score}%;background:${scoreColor(t.score)}"></i></div>
+            </div>
+            <div class="split-box">
+              <div class="split-k"><span>基本面</span><span>權重 45%</span></div>
+              <div class="split-v" style="color:${scoreColor(f.score)}">${Math.round(f.score)}</div>
+              <div class="bar"><i style="width:${f.score}%;background:${scoreColor(f.score)}"></i></div>
+            </div>
+          </div>
+          ${f.fair_value?`<div class="kv"><span class="k">合理價估算${f.fair_pinned?' <span class="faint" title="模型估算觸及上下限">~</span>':''}</span><span class="v">${f.fair_pinned?'≈':''}${money(f.fair_value)} <span class="${cls(f.margin_of_safety)}" style="font-size:11.5px">(${pct(f.margin_of_safety)})</span></span></div>`:''}
+          ${f.fair_pinned?`<div style="font-size:11px;color:var(--faint);padding:0 0 6px">模型估算觸及 ±45% 上下限 — 只供參考方向，唔係精確目標價。</div>`:''}
+          <div class="kv"><span class="k">52週區間</span><span class="v">${money(w52.low,0)} – ${money(w52.high,0)}</span></div>
+          ${targetRow}
+          <div class="kv"><span class="k">市值</span><span class="v">${esc(d.market_cap||'—')}</span></div>
+          ${f.beta!=null?`<div class="kv"><span class="k">Beta 值</span><span class="v">${Number(f.beta).toFixed(2)}</span></div>`:''}
+          ${f.dividend_yield?`<div class="kv"><span class="k">股息率</span><span class="v">${Number(f.dividend_yield).toFixed(2)}%</span></div>`:''}
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">52週區間位置</div></div>
+          <div style="padding:6px 20px 18px">
+            <div class="range-bar">${w52.pos!=null?`<div class="range-mark" style="left:${Math.max(1,Math.min(97,w52.pos))}%"></div>`:''}</div>
+            <div class="range-lbls"><span>${money(w52.low,0)} 低位</span><span>現價 ${money(d.price,0)}</span><span>${money(w52.high,0)} 高位</span></div>
+          </div>
+          <div class="card-h" style="padding-top:4px"><div class="card-t">移動平均線</div></div>
+          <div style="padding:6px 20px 16px">
+            ${['MA20','MA50','MA100','MA200'].filter(k=>t.ma[k]!=null).map(k=>{
+              const st=t.ma_state[k]||{};
+              return `<div class="kv"><span class="k">${k}</span>
+                <span class="v">${money(t.ma[k])} <span class="pill ${st.above?'pill-good':'pill-bad'}" style="margin-left:6px">${st.above?'喺上方':'喺下方'}${st.rising?' · 上升中':''}</span></span></div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">關鍵價位同風險</div></div>
+          <div style="padding:8px 20px 16px">
+            <div class="kv"><span class="k">支持位（保力加通道下軌）</span><span class="v">${money(t.bollinger.lower)}</span></div>
+            <div class="kv"><span class="k">阻力位（保力加通道上軌）</span><span class="v">${money(t.bollinger.upper)}</span></div>
+            <div class="kv"><span class="k">ATR 波幅（14日）</span><span class="v">${money(t.atr)} （佔股價 ${t.atr_pct!=null?Number(t.atr_pct).toFixed(1):'—'}%）</span></div>
+            <div class="kv"><span class="k">平均成交量（20日）</span><span class="v">${t.vol_avg?Number(t.vol_avg).toLocaleString('en-US'):'—'}</span></div>
+            <div class="kv"><span class="k">跌穿即止蝕</span><span class="v">${t.atr!=null&&d.price?money(d.price-2*t.atr):'—'}<span class="faint" style="font-size:11px"> · 2倍ATR</span></span></div>
+          </div>
+        </div>
+
+        <div class="card note">
+          <b>點睇個分數。</b>技術面（55%）根據兩年日線數據，衡量趨勢、動能同波幅結構。
+          基本面（45%）則睇估值倍數、增長、利潤率、資產負債表同分析師評級。
+          ≥75 分屬於強勢格局，52–65 分係持有，低過 40 分就要留意走弱。
+          估算時間：${esc(d.updated)}。
+        </div>
+
+      </div>
+    </div>`;
+
+  // 填充「量能 / 相對強弱 / 形態新舊」卡（非阻塞）
+  const fillExtra = (tries=0)=>{
+    const host = document.getElementById('extra-card');
+    if(!host) return;
+    if(!extra){
+      if(tries < 30) setTimeout(()=>fillExtra(tries+1), 200);
+      return;
+    }
+    const vol = extra.volume || {};
+    const rs = extra.relative_strength || {};
+    const fr = extra.freshness || {};
+    const reso = extra.resonance || {};
+    const volLvl = vol.level || 'none';
+    const volName = (extra.volume_zh||{})[volLvl] || volLvl;
+    const ageItems = Object.entries(extra.pattern_ages||{})
+      .sort((a,b)=>a[1]-b[1]).slice(0,8);
+    const zhName = en => (window.PATNAME||{})[en] || en;
+
+    host.innerHTML = `
+      <div class="card-h" style="padding-bottom:0"><div class="card-t">量能 · 相對強弱 · 形態新舊</div>
+        <div class="card-sub">三個額外維度</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:12px 20px 6px">
+        <div class="kv"><span class="k">今日量能</span>
+          <span class="v">${vol.ratio!=null?vol.ratio+'x':'—'}
+            <span class="pill ${volLvl==='extreme'||volLvl==='high'?'pill-good':'pill-bad'}" style="margin-left:6px">${esc(volName)}</span></span></div>
+        <div class="kv"><span class="k">相對強弱（vs SPY）</span>
+          <span class="v" style="color:${(rs.rs_rating??0)>=70?'#4ade80':(rs.rs_rating??0)>=50?'#7dd3fc':'#94a3b8'};font-weight:700">
+            ${rs.rs_rating!=null?rs.rs_rating:'—'}
+            ${rs.rs_rating!=null?`<span style="font-size:10.5px;color:var(--faint);font-weight:500;margin-left:4px">${esc((extra.rs_trend_zh||{})[rs.trend]||'')}</span>`:''}</span></div>
+        <div class="kv"><span class="k">20 日超額回報</span>
+          <span class="v ${(rs.rs_20??0)>=0?'pos':'neg'}" style="font-weight:600">${rs.rs_20!=null?(rs.rs_20>=0?'+':'')+rs.rs_20+'%':'—'}</span></div>
+        <div class="kv"><span class="k">60 日超額回報</span>
+          <span class="v ${(rs.rs_60??0)>=0?'pos':'neg'}" style="font-weight:600">${rs.rs_60!=null?(rs.rs_60>=0?'+':'')+rs.rs_60+'%':'—'}</span></div>
+        <div class="kv"><span class="k">共振維度</span>
+          <span class="v">${resoDisplay({resonance_hit:reso.hit||[], resonance_level:reso.level||'none'}, false)}</span></div>
+        <div class="kv"><span class="k">形態新舊</span>
+          <span class="v" style="font-size:12px">
+            <span style="color:#a78bfa;font-weight:700">${fr.new_count||0} 新</span>
+            <span style="color:var(--faint);margin:0 4px">·</span>
+            <span style="color:#7dd3fc;font-weight:600">${fr.recent_count||0} 近期</span>
+            <span style="color:var(--faint);margin:0 4px">·</span>
+            <span style="color:var(--muted)">${fr.old_count||0} 持續</span>
+          </span></div>
+      </div>
+      ${ageItems.length?`<div style="padding:2px 20px 14px">
+        <div style="font-size:10.5px;font-weight:700;color:var(--faint);letter-spacing:.03em;margin-bottom:6px">形態持續日數（最新出現優先）</div>
+        <div class="pat-tags">
+          ${ageItems.map(([en,age])=>{
+            const grp = (window.PATGROUP||{})[en]||'other';
+            const col = age<=3?'#a78bfa':age<=10?'#7dd3fc':'#94a3b8';
+            return `<span class="pat pat-${grp}" data-en="${esc(en)}" data-zh="${esc(zhName(en))}" data-grp="${grp}" style="cursor:help">
+              ${esc(zhName(en))}<b style="margin-left:4px;color:${col};font-size:9.5px">${age}日</b></span>`;
+          }).join('')}
+        </div>
+      </div>`:''}
+      <div class="note">「新」= 3 日內首次出現，交易價值通常較高；「持續」= 已維持 10 日以上，可能已接近尾聲。</div>`;
+  };
+  fillExtra();
+  // 等 innerHTML 真正寫入 DOM 之後才搵卡（ext-card/exp-card/tgt-card 係 template 一部分）
+  setTimeout(()=>{ fillExp(); fillTargets(); }, 0);
+}
+
+/* ---------- 預期回報卡 ---------- */
+function fillExp(tries=0){
+  const host = document.getElementById('exp-card');
+  if(!host) return;
+  if(!expData){ if(tries<25) setTimeout(()=>fillExp(tries+1), 200); else host.remove(); return; }
+  const e = expData;
+  if(e.exp20 == null){
+    host.innerHTML = `<div class="card-h" style="padding-bottom:0"><div class="card-t">歷史預期回報</div></div>
+      <div style="padding:14px 20px;color:var(--faint);font-size:12px">
+        形態樣本不足，暫時計唔到歷史預期。呢個情況通常係新上市或者成交好疏嘅股票。</div>`;
+    return;
+  }
+  const conf = e.confidence || 'low';
+  const confZh = (e.confidence_zh||{})[conf] || conf;
+  const confCol = conf==='high'?'#4ade80':conf==='medium'?'#fbbf24':'#94a3b8';
+  const col = v => (v??0) >= 0 ? '#4ade80' : '#f87171';
+  const fmt = v => v==null ? '—' : (v>=0?'+':'') + v.toFixed(2) + '%';
+
+  const rows = (e.by_pattern||[]).slice(0,6).map(x=>{
+    const zh = (window.PATNAME||{})[x.pattern] || x.pattern;
+    const grp = (window.PATGROUP||{})[x.pattern] || 'other';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;
+        padding:5px 0;border-bottom:1px solid rgba(255,255,255,.045);font-size:11.5px">
+      <span class="pat pat-${grp}" data-en="${esc(x.pattern)}" data-zh="${esc(zh)}" data-grp="${grp}"
+        style="flex-shrink:0">${esc(zh)}</span>
+      <span style="flex:1;text-align:right;color:var(--faint);font-size:10px">${x.n.toLocaleString()} 次</span>
+      <b style="color:${col(x.median20)};min-width:52px;text-align:right">${fmt(x.median20)}</b>
+      <span style="color:var(--muted);font-size:10.5px;min-width:38px;text-align:right">${x.win??'—'}%</span>
+    </div>`;
+  }).join('');
+
+  host.innerHTML = `
+    <div class="card-h" style="padding-bottom:0"><div class="card-t">歷史預期回報</div>
+      <div class="card-sub">呢個形態組合過去 20 日嘅實際表現 ·
+        <span style="color:${confCol};font-weight:700">信心 ${esc(confZh)}</span></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px 20px 8px">
+      <div style="text-align:center;padding:10px 6px;border-radius:8px;background:rgba(255,255,255,.028)">
+        <div style="font-size:9.5px;color:var(--faint);font-weight:700;margin-bottom:3px">5 日</div>
+        <div style="font-size:16px;font-weight:800;color:${col(e.exp5)}">${fmt(e.exp5)}</div></div>
+      <div style="text-align:center;padding:10px 6px;border-radius:8px;background:rgba(91,141,239,.09)">
+        <div style="font-size:9.5px;color:var(--faint);font-weight:700;margin-bottom:3px">10 日</div>
+        <div style="font-size:16px;font-weight:800;color:${col(e.exp10)}">${fmt(e.exp10)}</div></div>
+      <div style="text-align:center;padding:10px 6px;border-radius:8px;background:rgba(168,85,247,.10)">
+        <div style="font-size:9.5px;color:var(--faint);font-weight:700;margin-bottom:3px">20 日</div>
+        <div style="font-size:16px;font-weight:800;color:${col(e.exp20)}">${fmt(e.exp20)}</div></div>
+    </div>
+    <div style="padding:0 20px 10px">
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0">
+        <span style="color:var(--muted)">預期勝率</span>
+        <b style="color:${(e.win_rate??0)>=52?'#4ade80':(e.win_rate??0)>=50?'#fbbf24':'#f87171'}">${e.win_rate??'—'}%</b></div>
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0">
+        <span style="color:var(--muted)">合理區間（50% 情況）</span>
+        <b><span style="color:#f87171">${fmt(e.range_low)}</span> ~ <span style="color:#4ade80">${fmt(e.range_high)}</span></b></div>
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0">
+        <span style="color:var(--muted)">總樣本</span>
+        <b>${(e.sample||0).toLocaleString()} 次</b></div>
+      ${e.resonance_hist?`<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0">
+        <span style="color:var(--muted)">同級共振（${e.resonance_hist.level}/8）歷史</span>
+        <b style="color:${col(e.resonance_hist.median20)}">${fmt(e.resonance_hist.median20)} · 勝率 ${e.resonance_hist.win}%</b></div>`:''}
+    </div>
+    <div style="padding:2px 20px 14px">
+      <div style="font-size:10px;font-weight:700;color:var(--faint);letter-spacing:.03em;margin-bottom:4px">
+        形態貢獻（按樣本排序 · 中位數 / 勝率）</div>
+      ${rows}
+    </div>
+    <div class="note">呢個係歷史統計，唔係預測。20 日回報已剔除 ±60% 極端值，用中位數避免少數暴漲股拉高平均。</div>`;
+}
+
+/* ---------- 止蝕／目標價卡 ---------- */
+function fillTargets(tries=0){
+  const host = document.getElementById('tgt-card');
+  if(!host) return;
+  if(!tgtData){ if(tries<25) setTimeout(()=>fillTargets(tries+1), 200); else host.remove(); return; }
+  const t = tgtData;
+  if(t.stop_loss == null){ host.remove(); return; }
+  const vzh = (t.verdict_zh||{})[t.verdict] || t.verdict;
+  const vcol = t.verdict==='excellent'?'#4ade80':t.verdict==='good'?'#7dd3fc':t.verdict==='fair'?'#fbbf24':'#f87171';
+  const price = t.price;
+  // 進度條：止蝕 → 現價 → 目標2
+  const lo = t.stop_loss, hi = t.target_2;
+  const span = (hi - lo) || 1;
+  const pct = v => Math.max(0, Math.min(100, (v - lo) / span * 100));
+
+  host.innerHTML = `
+    <div class="card-h" style="padding-bottom:0"><div class="card-t">止蝕 / 目標價</div>
+      <div class="card-sub">2×ATR 止蝕 · 回測推導目標 · <b style="color:${vcol}">${esc(vzh)}</b></div></div>
+
+    <div style="padding:16px 20px 6px">
+      <div style="position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#ef4444,#f59e0b,#22c55e);margin-bottom:5px">
+        <div style="position:absolute;left:${pct(price)}%;top:-3px;width:3px;height:12px;background:#fff;
+          border-radius:2px;box-shadow:0 0 6px rgba(255,255,255,.7);transform:translateX(-1.5px)"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--faint);font-weight:600">
+        <span>止蝕 ${money(lo)}</span><span>現價 ${money(price)}</span><span>目標2 ${money(hi)}</span>
+      </div>
+    </div>
+
+    <div style="padding:6px 20px 6px">
+      <div class="kv"><span class="k" style="color:#f87171"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> 止蝕位</span>
+        <span class="v"><b>${money(t.stop_loss)}</b>
+          <span style="font-size:11px;color:#f87171">(${t.stop_pct}%)</span></span></div>
+      ${t.support?`<div class="kv"><span class="k">技術支持（保力加下軌）</span>
+        <span class="v" style="font-size:12px">${money(t.support)}</span></div>`:''}
+      <div class="kv"><span class="k" style="color:#4ade80"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg> 目標 1（保守）</span>
+        <span class="v"><b>${money(t.target_1)}</b>
+          <span style="font-size:11px;color:#4ade80">(+${t.target_1_pct}%)</span></span></div>
+      <div class="kv"><span class="k" style="color:#22d3ee"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="vertical-align:-1px"><path d="M4.5 16.5 12 9l3 3 4.5-4.5"/><path d="M20 4h-4.5M20 4v4.5"/></svg> 目標 2（樂觀）</span>
+        <span class="v"><b>${money(t.target_2)}</b>
+          <span style="font-size:11px;color:#22d3ee">(+${t.target_2_pct}%)</span></span></div>
+      <div class="kv"><span class="k">風險回報比</span>
+        <span class="v" style="color:${vcol};font-weight:800;font-size:15px">1 : ${t.risk_reward}</span></div>
+      <div class="kv"><span class="k">ATR（14日波幅）</span>
+        <span class="v" style="font-size:12px">${money(t.atr)} ${t.atr_pct}%</span></div>
+    </div>
+    <div class="note">止蝕 = 現價 − 2×ATR（最多蝕 12%）。目標 1 用回測中位數同 2.5×ATR 較高者，目標 2 用 P75 同 4×ATR 較高者。風險回報比 ≥ 1.8 才值得考慮。</div>`;
+}
+
+route();
+</script>
+</body>
+</html>
