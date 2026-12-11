@@ -232,6 +232,61 @@ vertical-align:middle}
 .fvml .s{background:#f59e0b}
 .fvml .h{background:#14b8a6}
 .fvperf{padding:9px 13px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
+/* ===== 交易決策五指標 ===== */
+.regime{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 14px;
+padding:13px 16px;border-radius:11px;border:1px solid}
+.regime.bad{background:linear-gradient(100deg,rgba(239,68,68,.14),rgba(239,68,68,.04));
+border-color:rgba(239,68,68,.35)}
+.regime.mid{background:linear-gradient(100deg,rgba(245,158,11,.14),rgba(245,158,11,.04));
+border-color:rgba(245,158,11,.35)}
+.regime.good{background:linear-gradient(100deg,rgba(34,197,94,.14),rgba(34,197,94,.04));
+border-color:rgba(34,197,94,.35)}
+.rg-dot{width:11px;height:11px;border-radius:50%;flex:none}
+.regime.bad .rg-dot{background:#ef4444;box-shadow:0 0 12px #ef4444}
+.regime.mid .rg-dot{background:#f59e0b;box-shadow:0 0 12px #f59e0b}
+.regime.good .rg-dot{background:#4ade80;box-shadow:0 0 12px #4ade80}
+.rg-main{flex:1;min-width:210px}
+.rg-t{font-size:15px;font-weight:800;margin:0 0 3px}
+.rg-s{font-size:11.5px;color:var(--faint);line-height:1.6}
+.rg-bars{display:flex;gap:16px;flex-wrap:wrap}
+.rg-b{text-align:center;min-width:62px}
+.rg-bv{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.rg-bk{font-size:9.5px;color:var(--faint);font-weight:700;letter-spacing:.04em;margin-top:2px}
+.rg-adv{font-size:11px;padding:6px 11px;border-radius:7px;background:rgba(255,255,255,.06);
+border:1px solid rgba(255,255,255,.1);font-weight:700;line-height:1.5;max-width:320px}
+
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:9px 0 0}
+@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.met{background:#0d1420;border:1px solid rgba(32,42,61,.9);border-radius:7px;
+padding:6px 7px;min-width:0}
+.met-k{font-size:8.5px;color:var(--faint);font-weight:800;letter-spacing:.04em;
+margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.met-v{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.met-s{font-size:8.5px;color:var(--faint);margin-top:2px;white-space:nowrap;
+overflow:hidden;text-overflow:ellipsis}
+.tgt{margin:8px 0 0;padding:7px 9px;background:#0d1420;border-radius:8px;
+border:1px solid rgba(32,42,61,.9)}
+.tgt-tr{display:flex;align-items:center;justify-content:space-between;
+font-size:10.5px;font-weight:700;margin:0 0 5px;gap:8px;flex-wrap:wrap}
+.tgt-bar{position:relative;height:7px;border-radius:4px;overflow:hidden;margin:0 0 4px;
+background:linear-gradient(90deg,#ef4444 0%,#ef4444 22%,#334155 22%,#334155 38%,
+#14b8a6 38%,#14b8a6 78%,#4ade80 78%,#4ade80 100%)}
+.tgt-mk{position:absolute;top:-2px;width:2px;height:11px;background:#fff;
+border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.8)}
+.tgt-lbl{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);
+font-variant-numeric:tabular-nums}
+.rr{font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px}
+.rr-good{background:rgba(34,197,94,.18);color:#4ade80}
+.rr-mid{background:rgba(245,158,11,.18);color:#fbbf24}
+.rr-bad{background:rgba(239,68,68,.16);color:#f87171}
+.flags{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 0}
+.fl{font-size:9.5px;font-weight:800;padding:2.5px 7px;border-radius:5px;line-height:1.4}
+.fl-ex{background:rgba(239,68,68,.18);color:#fca5a5;box-shadow:0 0 0 1px rgba(239,68,68,.3) inset}
+.fl-wr{background:rgba(245,158,11,.16);color:#fcd34d;box-shadow:0 0 0 1px rgba(245,158,11,.28) inset}
+.fl-ok{background:rgba(34,197,94,.14);color:#86efac;box-shadow:0 0 0 1px rgba(34,197,94,.26) inset}
+.fvcard.warn{border-left:3px solid #f59e0b}
+.fvcard.danger{border-left:3px solid #ef4444}
 """
 
 JS = r"""
@@ -340,6 +395,10 @@ function filtered(){
   else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
   else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
+  else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
+  else if(FILTER==='goodrr')o=o.filter(r=>r.rr!=null&&r.rr>=1.5&&(r.liq==='great'||r.liq==='ok'));
+  else if(FILTER==='fresh')o=o.filter(r=>r.ds!=null&&r.ds<=5&&(r.liq==='great'||r.liq==='ok'));
+  else if(FILTER==='safe')o=o.filter(r=>(r.flags||[]).length===0&&(r.liq==='great'||r.liq==='ok'));
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
   return [...o].sort((a,b)=>{
@@ -349,13 +408,50 @@ function filtered(){
     return (x-y)*d;
   });
 }
+function fmtDV(v){
+  if(v==null)return '\u2014';
+  if(v>=1e9)return '$'+(v/1e9).toFixed(1)+'B';
+  if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'M';
+  if(v>=1e3)return '$'+(v/1e3).toFixed(0)+'K';
+  return '$'+v.toFixed(0);
+}
+function atrCol(a){
+  if(a==null)return 'var(--faint)';
+  if(a>=10)return '#ef4444'; if(a>=6)return '#f59e0b';
+  if(a>=3)return '#a3e635'; return '#4ade80';
+}
+function drawRegime(){
+  var R=DATA.regime; if(!R)return;
+  var p=R.pct50, cls=p>=60?'good':p>=40?'mid':'bad';
+  var adv = p>=60?'\u9806\u98a8\uff1a\u53ef\u4ee5\u8ffd\u7a81\u7834\uff0c\u6b63\u5e38\u5009\u4f4d'
+          : p>=40?'\u4e2d\u6027\uff1a\u53ea\u8cb7\u6709 MA50 \u652f\u6490\u5605\u56de\u8abf\uff0c\u5009\u4f4d\u6e1b\u534a'
+          : '\u9006\u98a8\uff1a\u51cf\u5c11\u5009\u4f4d\u3001\u53ea\u63c0\u6700\u5f37 10%\uff0c\u7b49 MA50 \u56de\u5347\u81f3 40% \u4ee5\u4e0a\u518d\u52a0\u5927';
+  var el=document.getElementById('regime');
+  if(!el)return;
+  el.innerHTML='<div class="regime '+cls+'"><span class="rg-dot"></span>'+
+    '<div class="rg-main"><div class="rg-t">\u5e02\u5834\u74b0\u5883\uff1a'+R.name+'</div>'+
+      '<div class="rg-s">'+R.n+' \u96bb\u7f8e\u80a1 \u00b7 \u4e2d\u4f4d 3 \u500b\u6708\u56de\u5831 '+
+      pct(R.med3)+'</div></div>'+
+    '<div class="rg-bars">'+
+      '<div class="rg-b"><div class="rg-bv" style="color:'+(R.up>=55?'#4ade80':'#f87171')+'">'+
+        R.up.toFixed(0)+'%</div><div class="rg-bk">\u4eca\u65e5\u4e0a\u5347</div></div>'+
+      '<div class="rg-b"><div class="rg-bv" style="color:'+(p>=60?'#4ade80':p>=40?'#fbbf24':'#f87171')+'">'+
+        p.toFixed(0)+'%</div><div class="rg-bk">\u7ad9\u4e0a MA50</div></div>'+
+      '<div class="rg-b"><div class="rg-bv" style="color:'+(R.pct200>=60?'#4ade80':R.pct200>=40?'#fbbf24':'#f87171')+'">'+
+        R.pct200.toFixed(0)+'%</div><div class="rg-bk">\u7ad9\u4e0a MA200</div></div>'+
+    '</div><div class="rg-adv">'+adv+'</div></div>';
+}
+
 function drawCards(rows){
   const t0=performance.now();
   let h='<div class="fvgrid">';
   for(const r of rows){
     const tk=r.ticker||'', has=CHARTS.has(tk);
     const pc=r.pattern_count||0;
-    h+='<div class="fvcard" data-chart="'+tk+'"><div class="fvhd">'+
+    var lvl='';
+    if(r.flags){for(var fi=0;fi<r.flags.length;fi++){if(r.flags[fi][0]==='extreme'){lvl=' danger';break;}}}
+    if(!lvl&&r.flags){for(var fj=0;fj<r.flags.length;fj++){if(r.flags[fj][0]==='warn'){lvl=' warn';break;}}}
+    h+='<div class="fvcard'+lvl+'" data-chart="'+tk+'"><div class="fvhd">'+
       '<span class="fvtk">'+tk+'</span>'+
       '<span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span>'+
       '<span class="fvpcx">'+pc+' \u5f62\u614b</span>'+
@@ -383,6 +479,77 @@ function drawCards(rows){
          macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
          '</div>';
     }
+    // ===== 交易決策五指標 =====
+    h+='<div class="metrics">';
+    h+='<div class="met"><div class="met-k">A. \u6d41\u52d5\u6027</div>'+
+       '<div class="met-v" style="color:'+(r.liq==='great'?'#4ade80':r.liq==='ok'?'#a3e635':
+         r.liq==='thin'?'#fbbf24':r.liq==='poor'?'#f87171':'#ef4444')+'">'+
+       (r.liq_lbl||'\u2014')+'</div>'+
+       '<div class="met-s">'+fmtDV(r.dv)+'/\u65e5</div></div>';
+    var tmC='#4ade80',tmL='\u597d';
+    if(r.d_ma50!=null){
+      if(r.d_ma50>=30){tmC='#ef4444';tmL='\u904e\u71b1';}
+      else if(r.d_ma50>=18){tmC='#f59e0b';tmL='\u504f\u9ad8';}
+      else if(r.d_ma50<=-12){tmC='#7dd3fc';tmL='\u8d85\u8dcc';}
+    }
+    h+='<div class="met"><div class="met-k">B. \u6642\u6a5f</div>'+
+       '<div class="met-v" style="color:'+tmC+'">'+tmL+'</div>'+
+       '<div class="met-s">\u8dddMA50 '+(r.d_ma50==null?'\u2014':pct(r.d_ma50))+'</div></div>';
+    var fC = r.ds==null?'var(--faint)':r.ds<=2?'#4ade80':r.ds<=5?'#86efac':
+             r.ds<=10?'#a3e635':r.ds<=25?'#fbbf24':'#f87171';
+    var fSub = r.ds==null?'\u2014':r.ds===0?'\u4eca\u65e5\u7834\u9802':
+               r.ds<=2?'\u525b\u7834\u9802':r.ds<=10?'\u4ef2\u65b0\u9bae':
+               r.ds<=25?'\u958b\u59cb\u820a':'\u5df2\u8001\u5316';
+    h+='<div class="met"><div class="met-k">C. \u65b0\u9bae\u5ea6</div>'+
+       '<div class="met-v" style="color:'+fC+'">'+(r.ds==null?'\u2014':r.ds+'\u65e5')+'</div>'+
+       '<div class="met-s">'+fSub+'</div></div>';
+    h+='<div class="met"><div class="met-k">D. \u6b62\u8750</div>'+
+       '<div class="met-v" style="color:#f87171">'+money(r.stop)+'</div>'+
+       '<div class="met-s">'+(r.stop?'\u8750 '+pct((r.stop/r.price-1)*100):'\u2014')+'</div></div>';
+    var pl='\u2014',ps='\u2014',pc2='var(--faint)';
+    if(r.pos&&r.pos.shares>0){
+      pl=r.pos.shares.toLocaleString()+' \u80a1';
+      ps=money(r.pos.cost)+' ('+r.pos.pct.toFixed(0)+'%)';
+      pc2=r.pos.pct>40?'#ef4444':r.pos.pct>25?'#f59e0b':'#4ade80';
+    }
+    h+='<div class="met"><div class="met-k">E. \u5009\u4f4d</div>'+
+       '<div class="met-v" style="color:'+pc2+'">'+pl+'</div>'+
+       '<div class="met-s">'+ps+'</div></div>';
+    h+='</div>';
+
+    // 止蝕 → 目標
+    if(r.stop&&r.t1&&r.t2&&r.stop<r.price&&r.t2>r.price){
+      var lo=r.stop,hi=r.t2,sp2=hi-lo;
+      var pP=((r.price-lo)/sp2*100),p1=((r.t1-lo)/sp2*100);
+      var rc=r.rr>=2?'rr-good':r.rr>=1.2?'rr-mid':'rr-bad';
+      h+='<div class="tgt"><div class="tgt-tr">'+
+        '<span style="color:#f87171"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> \u6b62\u8750 '+money(r.stop)+
+          ' <span style="opacity:.8">('+pct((r.stop/r.price-1)*100)+')</span></span>'+
+        '<span class="rr '+rc+'">\u98a8\u96aa\u56de\u5831 1:'+(r.rr==null?'\u2014':r.rr.toFixed(1))+'</span>'+
+        '<span style="color:#4ade80"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> '+money(r.t1)+' / '+money(r.t2)+
+          ' <span style="opacity:.8">('+pct((r.t1/r.price-1)*100)+' / '+pct((r.t2/r.price-1)*100)+')</span></span>'+
+        '</div><div class="tgt-bar">'+
+        '<div class="tgt-mk" style="left:'+pP.toFixed(1)+'%"></div>'+
+        '<div class="tgt-mk" style="left:'+p1.toFixed(1)+'%;background:#14b8a6"></div>'+
+        '</div><div class="tgt-lbl"><span>'+money(r.stop)+'</span>'+
+        '<span style="color:var(--text);font-weight:800">\u73fe\u50f9 '+money(r.price)+'</span>'+
+        '<span>'+money(r.t2)+'</span></div></div>';
+    }
+
+    // 警告旗
+    h+='<div class="flags">';
+    h+='<span class="fl" style="background:rgba(255,255,255,.06);color:'+atrCol(r.atr_pct)+'">'+
+       '\u65e5\u6ce2\u5e45 '+(r.atr_pct==null?'\u2014':r.atr_pct.toFixed(1)+'%')+'</span>';
+    if(r.rsi!=null)h+='<span class="fl" style="background:rgba(255,255,255,.06);color:'+
+       (r.rsi>=80?'#fca5a5':r.rsi>=72?'#fcd34d':r.rsi<=30?'#7dd3fc':'var(--faint)')+'">RSI '+
+       r.rsi.toFixed(0)+'</span>';
+    var flg=r.flags||[];
+    for(var fk=0;fk<flg.length;fk++){
+      h+='<span class="fl '+(flg[fk][0]==='extreme'?'fl-ex':'fl-wr')+'">'+
+         (flg[fk][0]==='extreme'?"\u2717 ":"! ")+flg[fk][1]+'</span>';
+    }
+    if(!flg.length)h+='<span class="fl fl-ok">\u2713 \u5187\u8b66\u544a</span>';
+    h+='</div>';
     h+='</div>';
   }
   h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+DATA.rows.length+
@@ -475,6 +642,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     strong+'<small>/'+rows.length+'</small></div><div class="stat-s">20+ \u500b\u5f62\u614b</div></div>'+
     '<div class="stat"><div class="stat-k">\u6700\u9ad8\u5206</div><div class="stat-v" style="color:var(--cyan)">'+
     (top?top.ticker:'\u2014')+'</div><div class="stat-s">'+(top?top.score+' \u00b7 '+(top.label_zh||''):'')+'</div></div>';
+  drawRegime();
   draw();
   if(DATA.backtest){
     const w=DATA.weights||{};
@@ -532,6 +700,7 @@ def build():
         '    <h1>全部美股 · 形態評分</h1>\n'
         '    <div class="sub">45 個技術形態 · 8 維度共振 · 回測加權評分 · 每晚自動更新</div>\n'
         '  </div>\n'
+        '  <div id="regime"></div>\n'
         '  <div class="stats" id="stats"></div>\n'
         '  <div class="card">\n'
         '    <div class="filters">\n'
@@ -541,6 +710,10 @@ def build():
         '      <button class="chip" data-f="80">80 分以上</button>\n'
         '      <button class="chip" data-f="65">65 分以上</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
+        '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
+        '      <button class="chip" data-f="goodrr"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> \u98a8\u96aa\u56de\u5831\u597d</button>\n'
+        '      <button class="chip" data-f="fresh">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
+        '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
         '<button data-v="table">\u8868\u683c</button></div>\n'

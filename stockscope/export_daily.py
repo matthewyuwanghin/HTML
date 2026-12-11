@@ -41,6 +41,7 @@ from app import backtest as bt          # noqa: E402
 from app.patterns import get_weights    # noqa: E402
 from app.version import VERSION         # noqa: E402
 from app.universe import DEFAULT_UNIVERSE  # noqa: E402
+from app import trade as trade_mod        # noqa: E402
 
 # 預設寫入 docs/data（本機 + StockScope 自己嘅 repo）
 # GitHub Actions 可設 EXPORT_DIR 覆寫（例如 HTML repo 用 stockscope/data）
@@ -296,6 +297,10 @@ def main() -> int:
         o = _ohlc(hist.get(r["ticker"]))
         if o:
             cr["ohlc"] = o
+        # 交易決策五指標（流動性 / 時機 / 新鮮度 / 止蝕 / 倉位）
+        t = trade_mod.compute_row(cr)
+        if t:
+            cr.update(t)
         payload_rows.append(cr)
     if args.top:
         payload_rows = payload_rows[: args.top]
@@ -310,6 +315,7 @@ def main() -> int:
         "weights": get_weights(),
         "backtest": bt_summary,
         "sectors": mkt.sector_heatmap(tickers) if not args.no_backtest else None,
+        "regime": trade_mod.market_regime(payload_rows),
         "rows": payload_rows,
     }
 
