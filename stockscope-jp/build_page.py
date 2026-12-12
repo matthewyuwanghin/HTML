@@ -547,6 +547,7 @@ function filtered(){
   });
 }
 // 形態名 → 分類（用嚟上色）
+var PATTERN_ZH = {"Triangle Ascending":"上升三角形","Horizontal S/R Breakout":"水平阻力突破","Wedge Up":"上升楔形","Channel Up":"上升通道","Cup and Handle":"杯柄形態","Double Bottom":"雙底（W底）","Inverse Head and Shoulders":"倒頭肩底","Bull Flag":"牛旗","Bull Pennant":"牛三角旗","Rounding Bottom":"圓弧底","Triple Bottom":"三重底","Golden Cross":"黃金交叉","Price Above MAs":"價格高於均線","MA Bullish Alignment":"均線多頭排列","EMA Crossover":"EMA 交叉","MACD Bullish":"MACD 多頭","MACD Crossover":"MACD 交叉","MACD Histogram Rising":"MACD 柱狀圖上升","RSI Bullish":"RSI 多頭區","RSI Breakout":"RSI 突破 50","Stochastic Bullish":"隨機指標多頭","ADX Strong Uptrend":"ADX 強勢上升","Higher Highs Higher Lows":"更高高點更高低點","Parabolic SAR Bullish":"SAR 多頭","Volume Breakout":"放量突破","OBV Rising":"OBV 上升","A/D Bullish":"積累線上升","VPT Bullish":"量價趨勢上升","Bollinger Squeeze Breakout":"布林帶突破","Keltner Breakout":"肯特納通道突破","ATR Expansion":"ATR 擴張","Bullish Engulfing":"看漲吞噬","Morning Star":"晨星","Hammer":"錘子線","Three White Soldiers":"三白兵","Bullish Harami":"看漲孕線","Piercing Line":"穿刺線","52-Week High Breakout":"52週新高突破","Consolidation Breakout":"整理區突破","Pullback to Support":"回測支撐","Uptrend":"上升趨勢","Price Rising":"價格上升","Above 20 MA":"高於 20 日均線","Above 50 MA":"高於 50 日均線","Positive Momentum":"正向動能"};
 var PGRP = {
   'chart':['Triangle','Wedge','Channel','Cup and Handle','Double Bottom','Double Top',
     'Bull Flag','Bull Pennant','Rounding Bottom','Head and Shoulders','Flag','Pennant',
@@ -576,7 +577,7 @@ function patList(r){
     '<div class="patl-hd"><span class="patl-arw">\u25b6</span>'+
     '\u5f62\u614b\u6e05\u55ae ('+ps.length+')</div><div class="patl-body">';
   for(var i=0;i<ps.length;i++){
-    h+='<span class="ptag g-'+pgrp(ps[i])+'">'+ps[i]+'</span>';
+    h+='<span class="ptag g-'+pgrp(ps[i])+'">'+(PATTERN_ZH[ps[i]]||ps[i])+'</span>';
   }
   h+='</div></div>';
   return h;

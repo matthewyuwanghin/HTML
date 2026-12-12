@@ -71,7 +71,12 @@ jobs:
           assert d['errors'] == 0, f"有抓取失敗：{d['errors']}"
           charts = list(Path('data/charts').glob('*.webp'))
           assert len(charts) >= 150, f"圖太少：{len(charts)}"
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖")
+          zh = re.search(r'var PATTERN_ZH = (\{.*?\});', s, re.S)
+          assert zh, '形態清單冇中文翻譯表'
+          zhmap = json.loads(zh.group(1))
+          assert len(zhmap) >= 45, f"中文形態名得 {len(zhmap)} 個"
+          assert '倒頭肩底' in zhmap.values() and '圓弧底' in zhmap.values(), '中文形態名唔齊'
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名")
           PY
 
       - name: Verify US StockScope untouched
