@@ -569,6 +569,55 @@ function pgrp(name){
   }
   return 'ma';
 }
+var PZH = {
+  "Triangle Ascending":"\u4e0a\u5347\u4e09\u89d2\u5f62",
+  "Horizontal S/R Breakout":"\u6c34\u5e73\u963b\u529b\u7a81\u7834",
+  "Wedge Up":"\u4e0a\u5347\u6954\u5f62",
+  "Channel Up":"\u4e0a\u5347\u901a\u9053",
+  "Cup and Handle":"\u676f\u67c4\u5f62\u614b",
+  "Double Bottom":"\u96d9\u5e95",
+  "Inverse Head and Shoulders":"\u982d\u80a9\u5e95",
+  "Bull Flag":"\u725b\u65d7",
+  "Bull Pennant":"\u725b\u4e09\u89d2\u65d7",
+  "Rounding Bottom":"\u5713\u5e95",
+  "Triple Bottom":"\u4e09\u5e95",
+  "Golden Cross":"\u9ec3\u91d1\u4ea4\u53c9",
+  "Price Above MAs":"\u50f9\u683c\u5728\u5747\u7dda\u4e4b\u4e0a",
+  "MA Bullish Alignment":"\u5747\u7dda\u591a\u982d\u6392\u5217",
+  "EMA Crossover":"\u0045\u004d\u0041\u0020\u4ea4\u53c9",
+  "MACD Bullish":"\u004d\u0041\u0043\u0044\u0020\u504f\u591a",
+  "MACD Crossover":"\u004d\u0041\u0043\u0044\u0020\u91d1\u53c9",
+  "MACD Histogram Rising":"\u004d\u0041\u0043\u0044\u0020\u67f1\u72c0\u9ad4\u8d70\u5f37",
+  "RSI Bullish":"\u0052\u0053\u0049\u0020\u504f\u591a",
+  "RSI Breakout":"\u0052\u0053\u0049\u0020\u7a81\u7834",
+  "Stochastic Bullish":"\u004b\u0044\u0020\u504f\u591a",
+  "ADX Strong Uptrend":"\u0041\u0044\u0058\u0020\u5f37\u52e2\u4e0a\u5347",
+  "Higher Highs Higher Lows":"\u9ad8\u4f4e\u9ede\u540c\u6b65\u4e0a\u79fb",
+  "Parabolic SAR Bullish":"\u0053\u0041\u0052\u0020\u504f\u591a",
+  "Volume Breakout":"\u6210\u4ea4\u91cf\u7a81\u7834",
+  "OBV Rising":"\u004f\u0042\u0056\u0020\u4e0a\u5347",
+  "A/D Bullish":"\u0041\u002f\u0044\u0020\u7dda\u504f\u591a",
+  "VPT Bullish":"\u0056\u0050\u0054\u0020\u504f\u591a",
+  "Bollinger Squeeze Breakout":"\u5e03\u6797\u6536\u7a84\u7a81\u7834",
+  "Keltner Breakout":"\u80af\u7279\u7d0d\u901a\u9053\u7a81\u7834",
+  "ATR Expansion":"\u0041\u0054\u0052\u0020\u64f4\u5f35",
+  "Bullish Engulfing":"\u770b\u6f32\u541e\u6c92",
+  "Morning Star":"\u65e9\u6668\u4e4b\u661f",
+  "Hammer":"\u9318\u982d",
+  "Three White Soldiers":"\u7d05\u4e09\u5175",
+  "Bullish Harami":"\u770b\u6f32\u5b55\u7dda",
+  "Piercing Line":"\u66d9\u5149\u521d\u73fe",
+  "52-Week High Breakout":"\u0035\u0032\u0020\u9031\u65b0\u9ad8\u7a81\u7834",
+  "Consolidation Breakout":"\u76e4\u6574\u7a81\u7834",
+  "Pullback to Support":"\u56de\u8e29\u652f\u6490",
+  "Uptrend":"\u4e0a\u5347\u8da8\u52e2",
+  "Price Rising":"\u50f9\u683c\u4e0a\u5347",
+  "Above 20 MA":"\u7ad9\u4e0a\u0020\u0032\u0030\u0020\u65e5\u7dda",
+  "Above 50 MA":"\u7ad9\u4e0a\u0020\u0035\u0030\u0020\u65e5\u7dda",
+  "Positive Momentum":"\u6b63\u5411\u52d5\u80fd",
+};
+function pzh(n){ return PZH[n] || n; }
+
 function patList(r){
   var ps=r.patterns||[];
   if(!ps.length)return '';
@@ -576,7 +625,7 @@ function patList(r){
     '<div class="patl-hd"><span class="patl-arw">\u25b6</span>'+
     '\u5f62\u614b\u6e05\u55ae ('+ps.length+')</div><div class="patl-body">';
   for(var i=0;i<ps.length;i++){
-    h+='<span class="ptag g-'+pgrp(ps[i])+'">'+ps[i]+'</span>';
+    h+='<span class="ptag g-'+pgrp(ps[i])+'" title="'+ps[i]+'">'+pzh(ps[i])+'</span>';
   }
   h+='</div></div>';
   return h;
