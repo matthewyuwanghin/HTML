@@ -1,4 +1,4 @@
-name: Daily JP StockScope Update
+name: StockScope 形態評分 JP
 
 # 呢個 workflow 只會寫 stockscope-jp/。
 # 美股原站 stockscope/ 同佢自己嘅 stockscope.yml 完全唔郁。
