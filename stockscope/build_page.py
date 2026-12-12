@@ -217,6 +217,7 @@ border:none;color:var(--faint);cursor:pointer;font-family:inherit;transition:.13
 #body.cards .fvgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;padding:14px}
 @media(max-width:980px){#body.cards .fvgrid{grid-template-columns:1fr}}
 .fvcard{background:var(--card2,#161d2e);border:1px solid var(--line);border-radius:12px;
+scroll-margin-top:56px;
 padding:11px 12px 9px;overflow:hidden;transition:border-color .13s,transform .13s,box-shadow .13s}
 .fvcard:hover{border-color:#5b8def;transform:translateY(-2px);
 box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(91,141,239,.3)}
@@ -230,7 +231,17 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvpx{font-size:15px;font-weight:800}
 .fvch{font-size:12.5px;font-weight:700}
 .fvsc{font-size:14px;font-weight:800}
-.fvimg{width:100%;display:block;border-radius:6px 6px 0 0;background:#fff}
+.fvimg{width:100%;height:auto;display:block;border-radius:6px 6px 0 0;background:#fff}
+.fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
+-webkit-tap-highlight-color:transparent}
+.fvwrap:active .fvimg{opacity:.85}
+.fvzoom{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;
+display:grid;place-items:center;background:rgba(15,23,42,.62);color:#fff;
+opacity:0;transition:opacity .16s;pointer-events:none;
+box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.fvwrap:hover .fvzoom{opacity:1}
+@media(hover:none){.fvzoom{opacity:.82}}   /* 觸控裝置常駐顯示 */
+
 .fvmw{padding:5px 0 0;background:#fff;border-radius:0 0 6px 6px;border-top:1px solid #e6e9ef}
 .fvml{display:flex;align-items:center;gap:10px;font-size:9.5px;color:#64748b;
 font-weight:700;padding:0 7px 2px;letter-spacing:.03em}
@@ -294,6 +305,73 @@ font-variant-numeric:tabular-nums}
 .fl-wr{background:rgba(245,158,11,.16);color:#fcd34d;box-shadow:0 0 0 1px rgba(245,158,11,.28) inset}
 .fl-ok{background:rgba(34,197,94,.14);color:#86efac;box-shadow:0 0 0 1px rgba(34,197,94,.26) inset}
 .fvcard.warn{border-left:3px solid #f59e0b}
+/* ===== 手機版優化 ===== */
+/* ===== 手機版 modal：全螢幕 ===== */
+@media(max-width:560px){
+  .chart-modal{padding:0;align-items:stretch}
+  #chart-panel{width:100%;max-height:100vh;border-radius:0;
+    border-radius:0;display:flex;flex-direction:column;overflow:hidden}
+  .chart-hd{padding:10px 12px;flex:none;position:sticky;top:0;z-index:2;
+    background:var(--card2);border-radius:0}
+  .chart-tk{font-size:16px}
+  .chart-nm{font-size:10px}
+  .chart-meta{gap:6px}
+  #cbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px}
+  #cbody img{width:100%;height:auto;border-radius:6px 6px 0 0}
+  #cbody .fvmw{border-radius:0 0 6px 6px}
+  .chart-note{padding:6px 12px 10px;font-size:9.5px;flex:none}
+  .chbtn-close{width:30px;height:30px;font-size:15px}
+}
+@media(max-width:560px){
+  /* 卡片 */
+  .fvcard{padding:9px 9px 7px}
+  .fvgrid{gap:10px}
+  /* 標題列：ticker + 形態 badge 一行，價格推到第二行 */
+  .fvhd{gap:6px;margin:0 0 6px}
+  .fvtk{font-size:16px}
+  .fvnm{display:none}                     /* 公司名太長，手機唔顯示 */
+  .fvpx{font-size:15px;margin-left:auto}
+  .fvch{font-size:11.5px}
+  .fvsc{font-size:13px}
+  .fvpcx{font-size:9px;padding:1.5px 5px}
+  /* 圖表標籤：縮細、唔換行 */
+  .fvml{font-size:8px;gap:6px;padding:0 4px 2px;flex-wrap:nowrap;overflow:hidden}
+  .fvml i{width:8px;margin-right:2px}
+  .fvml span:nth-child(5){display:none}    /* 隱藏「最後 80 日」 */
+  .fvmw{padding:4px 0 0}
+  /* 指標格：4 欄 → 2 欄（已有），收細 padding */
+  .met{padding:5px 6px}
+  .met-k{font-size:8px}
+  .met-v{font-size:12px}
+  .met-s{font-size:8px}
+  /* 止蝕→目標 bar */
+  .tgt{padding:6px 7px}
+  .tgt-tr{font-size:9.5px;gap:5px}
+  .tgt-lbl{font-size:8px}
+  .rr{font-size:9px;padding:1.5px 5px}
+  /* 籌碼分布：20 箱 → 只顯示 12 箱（JS 控制）+ 收細 */
+  .vp{padding:7px 8px}
+  .vp-hd{margin:0 0 5px}
+  .vp-t{font-size:8.5px}
+  .vp-badge{font-size:8.5px;padding:1.5px 5px}
+  .vp-r{height:8px;gap:4px}
+  .vp-p{width:40px;font-size:7.5px}
+  .vp-bw{height:6px}
+  .vp-ft{font-size:7.5px;gap:4px;flex-wrap:wrap}
+  .vp-sum{font-size:8.5px}
+  /* 形態清單 / 警告旗 */
+  .ptag{font-size:8.5px;padding:2px 5px}
+  .fl{font-size:8.5px;padding:2px 5px}
+  .patl-hd{font-size:9px}
+}
+@media(max-width:400px){
+  .fvcard{padding:8px 7px 6px}
+  .met-v{font-size:11.5px}
+  .vp-p{width:34px;font-size:7px}
+  .vp-r{height:7px}
+  .vp-bw{height:5px}
+}
+
 .fvcard.danger{border-left:3px solid #ef4444}
 /* ===== 形態清單（可摺疊）===== */
 .patl{margin:8px 0 0;padding:0}
@@ -526,6 +604,16 @@ function profPanel(r){
   var pf=r.prof;
   if(!pf||!pf.vp||!pf.vp.length)return '';
   var vp=pf.vp, price=r.price;
+  var MOB = window.innerWidth <= 560;
+  if(MOB && vp.length > 12){
+    // 手機版：20 箱 → 12 箱（相鄰兩箱合併，成交量相加）
+    var m12=[];
+    for(var b=0;b<vp.length;b+=2){
+      var a=vp[b], z=vp[b+1]||vp[b];
+      m12.push([a[0], z[1], a[2]+(z[2]||0)]);
+    }
+    vp=m12;
+  }
   var mx=0; for(var i=0;i<vp.length;i++){if(vp[i][2]>mx)mx=vp[i][2];}
   if(mx<=0)return '';
 
@@ -623,9 +711,16 @@ function drawCards(rows){
       '<span class="fvsc" style="color:'+sc(r.score||0)+'">'+(r.score||0).toFixed(0)+'</span>'+
     '</div>';
     if(has){
-      h+='<img class="fvimg" loading="lazy" decoding="async" alt="'+tk+'" '+
+      h+='<div class="fvwrap" data-chart="'+tk+'" role="button" tabindex="0" '+
+         'aria-label="\u653e\u5927 '+tk+' \u5716\u8868">'+
+         '<img class="fvimg" loading="lazy" decoding="async" alt="'+tk+'" '+
          'src="data/charts/'+encodeURIComponent(tk)+'.webp" '+
          'width="466" height="219">'+
+         '<span class="fvzoom" aria-hidden="true">'+
+           '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '+
+           'stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/>'+
+           '<path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg></span>'+
+         '</div>'+
          '<div class="fvmw">'+
            '<div class="fvml"><span><i class="m"></i>MACD</span>'+
            '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
@@ -719,6 +814,14 @@ function drawCards(rows){
      '</div>';
   $('#body').innerHTML=h;
   $('#body').classList.add('cards');
+  document.querySelectorAll('#body .fvwrap').forEach(w=>{
+    var go=function(ev){ev.stopPropagation();
+      if(typeof openFinviz==='function')openFinviz(w.dataset.chart);};
+    w.addEventListener('click',go);
+    w.addEventListener('keydown',function(ev){
+      if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();go(ev);}});
+  });
+
   document.querySelectorAll('#body .fvcard').forEach(c=>{
     c.onclick=()=>openChart(c.dataset.chart);
     // 形態清單：撳標題摺疊，唔開大圖
