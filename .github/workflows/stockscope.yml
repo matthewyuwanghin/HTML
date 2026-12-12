@@ -137,7 +137,8 @@ jobs:
           git add stockscope/data stockscope/index.html \
                   stockscope/macd_panel.js stockscope/build_page.py \
                   stockscope/export_daily.py stockscope/app/finviz.py \
-                  stockscope/app/trade.py stockscope/app/profile.py
+                  stockscope/app/trade.py stockscope/app/profile.py \
+                  stockscope/tdx_panel.js
 
           if git diff --staged --quiet; then
             echo "冇新資料，跳過"

@@ -25,6 +25,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 # 一定要喺 import app 之前設，避免寫入 home 目錄
@@ -62,7 +63,71 @@ CHARTS_DIR = OUT / "charts"          # docs/data/charts/*.webp
 CHARTS_MANIFEST = CHARTS_DIR / "index.json"
 
 
-def _ohlc(df, n: int = 120) -> dict | None:
+def _tdx_swing(close, high, low, n: int):
+    """(C - LLV(L,n)) / (HHV(H,n) - LLV(L,n)) * 100  —— 通達信式擺動指標。"""
+    ll = low.rolling(n).min()
+    hh = high.rolling(n).max()
+    den = (hh - ll).replace(0, np.nan)
+    return (close - ll) / den * 100
+
+
+def _tdx_sma(s, n: int, m: int = 1):
+    """通達信 SMA(X,N,M)：Y = (M*X + (N-M)*Y_prev) / N  → alpha = M/N。"""
+    return s.ewm(alpha=m / n, adjust=False).mean()
+
+
+def _tdx_topbottom(df, n: int = 160) -> dict | None:
+    """通達信「頂底」複合指標 —— 三條擺動指標平均。
+
+      CS:=(CLOSE-LLV(LOW,8))/(HHV(HIGH,8)-LLV(LOW,8))*100;
+      YJD:=EMA(CS,3);
+      趋势线:=3*SMA(27日擺動,5,1) - 2*SMA(SMA(27日擺動,5,1),3,1);
+      頂部:=EMA(60日擺動,5);
+      頂底:=(YJD+趋势线+頂部)/3;
+    """
+    try:
+        if df is None or len(df) < 70:
+            return None
+        c, h, l = df["Close"], df["High"], df["Low"]
+
+        yjd = _tdx_swing(c, h, l, 8).ewm(span=3, adjust=False).mean()
+
+        rs27 = _tdx_swing(c, h, l, 27)
+        s5 = _tdx_sma(rs27, 5, 1)
+        s3 = _tdx_sma(s5, 3, 1)
+        trend = 3 * s5 - 2 * s3
+
+        top = _tdx_swing(c, h, l, 60).ewm(span=5, adjust=False).mean()
+
+        comp = (yjd + trend + top) / 3
+
+        idx = df.index[-n:]
+        d = df.loc[idx]
+
+        def rnd(s, dg=1):
+            out = []
+            for x in s.loc[idx]:
+                try:
+                    out.append(None if pd.isna(x) else round(float(x), dg))
+                except Exception:
+                    out.append(None)
+            return out
+
+        dates = [ts.strftime("%m-%d") if hasattr(ts, "strftime") else str(ts)
+                 for ts in idx]
+        return {
+            "tb": rnd(comp),      # 頂底（綠，主線）
+            "tb_yjd": rnd(yjd),   # YJD（白）
+            "tb_tr": rnd(trend),  # 趋势线（黃）
+            "tb_top": rnd(top),   # 顶部（紫）
+            "tb_t": dates,
+        }
+    except Exception as e:  # noqa: BLE001
+        print(f"  ⚠️ 頂底指標失敗：{e}")
+        return None
+
+
+def _ohlc(df, n: int = 160) -> dict | None:
     """抽取完整圖表數據（Finviz 式）：OHLC + 均線 + 成交量 + MACD。
 
     客戶端用呢啲數字自己畫圖，唔使存 SVG。
@@ -297,6 +362,9 @@ def main() -> int:
         cr = _clean_row(r)
         o = _ohlc(hist.get(r["ticker"]))
         if o:
+            tb = _tdx_topbottom(hist.get(r["ticker"]))
+            if tb:
+                o.update(tb)          # 同一個 160 日時間軸
             cr["ohlc"] = o
         # 交易決策五指標（流動性 / 時機 / 新鮮度 / 止蝕 / 倉位）
         t = trade_mod.compute_row(cr)

@@ -24,12 +24,20 @@ if not os.environ.get("EXPORT_DIR"):
 CHART_JS_FILE = HERE / "chart_render.js"
 CHARTS_FILE = CHARTS_DIR / "index.json"
 MACD_JS_FILE = HERE / "macd_panel.js"
+TDX_JS_FILE  = HERE / "tdx_panel.js"
 
 
 def _macd_js() -> str:
     """讀取 MACD 面板渲染器（同 Finviz 圖共用座標系）。"""
     if MACD_JS_FILE.exists():
         return MACD_JS_FILE.read_text(encoding="utf-8")
+    return ""
+
+
+def _tdx_js() -> str:
+    """讀取「頂底」指標面板渲染器。"""
+    if TDX_JS_FILE.exists():
+        return TDX_JS_FILE.read_text(encoding="utf-8")
     return ""
 
 
@@ -496,6 +504,24 @@ function patList(r){
   return h;
 }
 
+function tdxWrap(r){
+  var o = r.ohlc;
+  if(!o || !o.tb || o.tb.length < 5) return '';
+  var cur = o.tb[o.tb.length-1];
+  var c = cur==null ? '#64748b' : cur>=90 ? '#f87171' : cur>=70 ? '#fbbf24' :
+          cur<=20 ? '#7dd3fc' : cur<=40 ? '#a3e635' : '#22c55e';
+  var lbl = cur==null ? '\u2014' : cur>=90 ? '\u8d85\u8cb7' :
+            cur<=20 ? '\u8d85\u8ce3' : cur<=40 ? '\u4f4e\u4f4d' : '\u4e2d\u6027';
+  return '<div class="fvmw tbmw">'+
+    '<div class="fvml"><span style="color:#22c55e"><i style="background:#22c55e"></i>\u9802\u5e95</span>'+
+      '<span style="opacity:.55"><i style="background:#e2e8f0"></i>YJD</span>'+
+      '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8d8b\u52bf</span>'+
+      '<span style="opacity:.55"><i style="background:#a855f7"></i>\u9802\u90e8</span>'+
+      '<span style="margin-left:auto;color:'+c+';font-weight:800">'+
+        (cur==null?'\u2014':cur.toFixed(1))+' <span style="opacity:.7">'+lbl+'</span></span></div>'+
+    tdxPanel(o, 96)+'</div>';
+}
+
 function profPanel(r){
   var pf=r.prof;
   if(!pf||!pf.vp||!pf.vp.length)return '';
@@ -605,7 +631,8 @@ function drawCards(rows){
            '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
            '<span style="margin-left:auto">(12,26,9) \u00b7 \u6700\u5f8c 80 \u65e5</span></div>'+
            macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
-         '</div>';
+         '</div>'+
+         tdxWrap(r);
     }else{
       // 冇抓到官方圖 → fallback 用自繪
       h+='<div style="background:#fff;border-radius:6px;padding:4px">'+
@@ -613,7 +640,8 @@ function drawCards(rows){
          '<div class="fvmw"><div class="fvml"><span><i class="m"></i>MACD</span>'+
          '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span></div>'+
          macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
-         '</div>';
+         '</div>'+
+         tdxWrap(r);
     }
     // ===== 交易決策五指標 =====
     h+='<div class="metrics">';
@@ -884,6 +912,7 @@ def build():
         f'<script>window.__DATA__={payload};</script>\n'
         f'<script>window.__CHARTS__={charts_json};</script>\n'
         f'<script>{_macd_js()}</script>\n'
+        f'<script>{_tdx_js()}</script>\n'
         f'<script>{_chart_js()}</script>\n'
         f'<script>{JS}</script>\n'
         '</body>\n</html>\n'
