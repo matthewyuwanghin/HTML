@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Build StockScope JP data from real yfinance history for Japanese tickers."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).parent
+os.environ.setdefault("EXPORT_DIR", str(HERE / "data"))
+os.environ.setdefault("STOCK_CACHE", "/tmp/stock-cache-jp")
+os.environ.setdefault("AUTOWARM", "0")
+os.environ.setdefault("CACHE_TTL", "3600")
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/mplconfig-stockscope-jp")
+Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
+
+sys.path.insert(0, str(HERE))
+
+import numpy as np  # noqa: E402
+import export_daily as ed  # noqa: E402
+from app import backtest as bt  # noqa: E402
+from app import market as mkt  # noqa: E402
+from app import profile as prof_mod  # noqa: E402
+from app import screener as sc  # noqa: E402
+from app import trade as trade_mod  # noqa: E402
+from app.patterns import get_weights  # noqa: E402
+from app.universe import DEFAULT_UNIVERSE, JP_COMPANY_NAMES  # noqa: E402
+from app.version import VERSION  # noqa: E402
+from local_charts import render_chart_webp  # noqa: E402
+
+OUT = Path(os.environ["EXPORT_DIR"])
+HIST = OUT / "history"
+CHARTS_DIR = OUT / "charts"
+CHARTS_MANIFEST = CHARTS_DIR / "index.json"
+BENCHMARK = "1306.T"
+FALLBACK_FILE = HERE / "backtest_fallback.json"
+
+# Use the curated Chinese names and a Japanese benchmark throughout.
+sc._NAMES.update(JP_COMPANY_NAMES)
+sc._FALLBACK_NAMES = dict(JP_COMPANY_NAMES)
+mkt.BENCHMARK = BENCHMARK
+
+
+def _fallback_backtest() -> tuple[dict | None, dict]:
+    """Reuse the last successful JP backtest shipped with this site."""
+    try:
+        data = json.loads(FALLBACK_FILE.read_text(encoding="utf-8"))
+        return data.get("backtest"), data.get("weights") or get_weights()
+    except Exception:
+        return None, get_weights()
+
+
+def _run_backtest(tickers: list[str]) -> tuple[dict | None, dict]:
+    try:
+        print("[2/5] 跑日股形態回測 …", flush=True)
+        bt.STEP = 10
+        report = bt.run_backtest(tickers, period="2y")
+        bt.save_cache(report)
+        bt.record_grades(report)
+        w = bt.apply_weights(refresh=False)
+        summary = {
+            "baseline": report.get("baseline"),
+            "resonance": report.get("resonance"),
+            "top_patterns": sorted(
+                report.get("patterns", []),
+                key=lambda p: -(p.get("d20", {}).get("median") or -999),
+            )[:15],
+            "grades": {g: sum(1 for p in report.get("patterns", [])
+                              if p.get("grade") == g)
+                       for g in ("A", "B", "C", "D", "?")},
+            "weights": w.get("weights") or get_weights(),
+        }
+        print("      ✅ 日股回測完成", flush=True)
+        return summary, summary["weights"]
+    except Exception as exc:  # noqa: BLE001
+        print(f"      ⚠️ 日股回測失敗，改用上次日股回測權重：{exc}", flush=True)
+        return _fallback_backtest()
+
+
+def _build_charts(rows: list[dict], hist: dict) -> dict:
+    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+    tickers = []
+    misses = []
+    total_bytes = 0
+    print(f"[4/5] 畫 {len(rows)} 張 Finviz 式日股圖 …", flush=True)
+    for row in rows:
+        tk = row["ticker"]
+        data = render_chart_webp(tk, row.get("ohlc") or {})
+        if not data:
+            misses.append(tk)
+            continue
+        (CHARTS_DIR / f"{tk}.webp").write_bytes(data)
+        tickers.append(tk)
+        total_bytes += len(data)
+    valid = set(tickers)
+    for old in CHARTS_DIR.glob("*.webp"):
+        if old.stem not in valid:
+            try:
+                old.unlink()
+            except Exception:
+                pass
+    print(f"      ✅ {len(tickers)}/{len(rows)} 張  {total_bytes / 1024:.0f} KB", flush=True)
+    return {
+        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "fmt": "webp",
+        "lossless": True,
+        "size": [466, 219],
+        "count": len(tickers),
+        "miss": sorted(set(misses)),
+        "tickers": sorted(tickers),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--limit", type=int, default=40, help="最多掃幾多隻日股")
+    ap.add_argument("--top", type=int, default=None, help="只導出頭 N 名")
+    ap.add_argument("--no-backtest", action="store_true", help="跳過日股回測")
+    ap.add_argument("--no-sectors", action="store_true", help="跳過行業分類抓取")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    OUT.mkdir(parents=True, exist_ok=True)
+    HIST.mkdir(parents=True, exist_ok=True)
+    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    tickers = DEFAULT_UNIVERSE[: args.limit] if args.limit else DEFAULT_UNIVERSE
+    if BENCHMARK not in tickers:
+        tickers = list(tickers) + [BENCHMARK]
+    print(f"[1/5] 掃描 {len(tickers)} 隻日股（真實 yfinance 數據）…", flush=True)
+
+    data = sc.screen(tickers, force=True)
+    rows = data.get("rows", [])
+    errors = data.get("errors", [])
+    print(f"      ✅ {len(rows)} 隻有評分，{len(errors)} 隻失敗", flush=True)
+
+    if args.no_backtest:
+        bt_summary, weights = _fallback_backtest()
+        print("[2/5] 跳過日股回測，沿用上次日股回測結果", flush=True)
+    else:
+        bt_summary, weights = _run_backtest(tickers)
+
+    print("[3/5] 計 OHLC / 頂底 / 交易指標 / 籌碼分布 …", flush=True)
+    hist = ed.bulk_history([r["ticker"] for r in rows], period=ed.PERIOD_FOR_CHART)
+    if not args.no_sectors:
+        try:
+            mkt.load_sector_cache()
+            mkt.fetch_sectors([r["ticker"] for r in rows], workers=8)
+        except Exception as exc:  # noqa: BLE001
+            print(f"      ⚠️ 行業分類略過：{exc}", flush=True)
+
+    payload_rows = []
+    for row in rows:
+        clean = ed._clean_row(row)
+        clean["name"] = JP_COMPANY_NAMES.get(clean["ticker"], clean.get("name"))
+        clean["sector"] = mkt._sector_of(clean["ticker"])
+        ohlc = ed._ohlc(hist.get(clean["ticker"]))
+        if ohlc:
+            tb = ed._tdx_topbottom(hist.get(clean["ticker"]))
+            if tb:
+                ohlc.update(tb)
+            clean["ohlc"] = ohlc
+        t = trade_mod.compute_row(clean)
+        if t:
+            clean.update(t)
+        pf = prof_mod.compute_profile(clean)
+        if pf:
+            clean["prof"] = pf
+        payload_rows.append(clean)
+
+    if args.top:
+        payload_rows = payload_rows[: args.top]
+
+    payload = {
+        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "date": today,
+        "version": VERSION + "-jp",
+        "universe": len(tickers),
+        "scored": len(payload_rows),
+        "errors": len(errors),
+        "weights": weights,
+        "backtest": bt_summary,
+        "sectors": None if args.no_sectors else mkt.sector_heatmap([r["ticker"] for r in payload_rows]),
+        "regime": trade_mod.market_regime(payload_rows),
+        "rows": payload_rows,
+    }
+
+    (OUT / "latest.json").write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (HIST / f"{today}.json").write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"      ✅ latest.json  {(OUT / 'latest.json').stat().st_size / 1024:.0f} KB", flush=True)
+
+    manifest = _build_charts(payload_rows, hist)
+    CHARTS_MANIFEST.write_text(
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Keep only the most recent 90 daily snapshots, as the upstream pipeline does.
+    all_hist = sorted(HIST.glob("*.json"), reverse=True)
+    removed = 0
+    for old in all_hist[90:]:
+        try:
+            old.unlink()
+            removed += 1
+        except Exception:
+            pass
+    if removed:
+        print(f"      🧹 清理 {removed} 個舊歷史檔", flush=True)
+
+    dates = sorted((p.stem for p in HIST.glob("*.json")), reverse=True)
+    (OUT / "index.json").write_text(
+        json.dumps({"dates": dates, "latest": today, "version": VERSION + "-jp"},
+                   ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"\n完成，用咗 {time.time() - t0:.0f} 秒", flush=True)
+    print(f"輸出：{OUT}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

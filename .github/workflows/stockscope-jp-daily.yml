@@ -1,0 +1,95 @@
+name: Daily JP StockScope Update
+
+# 呢個 workflow 只會寫 stockscope-jp/。
+# 美股原站 stockscope/ 同佢自己嘅 stockscope.yml 完全唔郁。
+on:
+  schedule:
+    # 11:27 HKT (UTC+8) = 03:27 UTC.
+    # 刻意唔喺整點，避開 GitHub Actions scheduled-job congestion。
+    - cron: '27 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stockscope-jp-daily
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: stockscope-jp/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r stockscope-jp/requirements.txt
+
+      - name: Generate full 193-stock JP StockScope site
+        env:
+          EXPORT_DIR: ${{ github.workspace }}/stockscope-jp/data
+          STOCK_CACHE: /tmp/stock-cache-jp
+          AUTOWARM: '0'
+          CACHE_TTL: '3600'
+          MPLCONFIGDIR: /tmp/mplconfig-stockscope-jp
+          TZ: Asia/Hong_Kong
+        run: |
+          mkdir -p "$MPLCONFIGDIR"
+          cd stockscope-jp
+          python3 export_daily_jp.py --limit 0
+          python3 build_page.py
+
+      - name: Verify generated JP page
+        run: |
+          cd stockscope-jp
+          python3 - <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          s = Path('index.html').read_text(encoding='utf-8')
+          assert '全部日股' in s, 'hero 唔係日股'
+          assert '全部美股' not in s, 'hero 仍然係美股'
+          assert '11:27' in s, '頁尾更新時間唔啱'
+          m = re.search(r'window\.__DATA__=(\{.*?\});</script>', s, re.S)
+          assert m, '搵唔到 window.__DATA__'
+          d = json.loads(m.group(1))
+          assert d['scored'] >= 150, f"股票太少：{d['scored']}"
+          assert d['errors'] == 0, f"有抓取失敗：{d['errors']}"
+          charts = list(Path('data/charts').glob('*.webp'))
+          assert len(charts) >= 150, f"圖太少：{len(charts)}"
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖")
+          PY
+
+      - name: Verify US StockScope untouched
+        run: |
+          if git status --porcelain | grep -E '^.. stockscope/'; then
+            echo "::error::偵測到美股 stockscope/ 有改動，中止 commit。"
+            exit 1
+          fi
+          echo "✅ 美股 stockscope/ 完全冇改動"
+
+      - name: Commit and push JP site only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stockscope-jp/index.html stockscope-jp/data
+          if git diff --staged --quiet; then
+            echo "No changes — nothing to commit."
+          else
+            git commit -m "Auto-update JP StockScope - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M:%S') HKT"
+            git push
+          fi

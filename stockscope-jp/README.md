@@ -1,0 +1,61 @@
+# StockScope JP — 日股版（獨立新站）
+
+由 `https://matthewyuwanghin.github.io/HTML/stockscope/index.html` 嘅美股 StockScope **clone 出嚟嘅另一個網站**，改做日股版。
+
+> ✅ **美股原站完全唔郁**：`stockscope/` 目錄、入面嘅 `index.html`、`data/`、`.github/workflows/stockscope.yml` 一律保持原狀。
+> 日股版放喺新目錄 **`stockscope-jp/`**，兩邊各自有自己嘅資料同 workflow，唔會互相覆寫。
+
+## 兩條 link
+
+| 版本 | URL |
+|---|---|
+| 美股（保留） | https://matthewyuwanghin.github.io/HTML/stockscope/index.html |
+| 日股（新） | https://matthewyuwanghin.github.io/HTML/stockscope-jp/index.html |
+
+## 呢版包啲乜
+
+- 完整 StockScope 深色網站：市場環境、評分、篩選、圖卡／表格、完整 K 線彈窗、回測、行業熱力圖。
+- 8 維度形態評分、A–F 級別、流動性／時機／新鮮度／止蝕、風險回報、120 日籌碼分布、MACD、TDX 頂底、形態清單。
+- 全部 193 隻真實日股（yfinance 1y/2y 歷史）+ `1306.T` 做市場基準。
+- 中文公司名沿用原本 `JPStock Scan Pattern Website.py`。
+- 照設定保留 `$` 同 Finviz 風格；冇轉 ¥／Yahoo Japan。
+- Finviz 對 `.T` 圖唔可靠，所以用 `local_charts.py` 由真實 OHLC 畫 466×219 Finviz 式 WebP 圖。
+- 頁尾有 link 返去美股版 StockScope；美股版頁尾唔會改。
+
+## 檔案
+
+- `index.html` — 完整日股網站
+- `review.html` — review 檢查表
+- `backtest_fallback.json` — 上次成功嘅日股回測／權重（萬一某日回測失敗就用呢份）
+- `data/latest.json` — 日股評分資料
+- `data/charts/*.webp` — 193 張 Finviz 式走勢圖
+- `export_daily_jp.py` — 由 yfinance 計日股資料
+- `export_daily.py` — StockScope 上游 helper（`_clean_row` / `_ohlc` / `_tdx_topbottom`）
+- `local_charts.py` — 本機畫圖
+- `app/` — 日股 universe／中文名／1306.T 基準
+- `build_page.py`, `chart_render.js`, `macd_panel.js`, `tdx_panel.js` — 前端產生器（已直接輸出「全部日股」）
+
+## 重新產生
+
+```bash
+cd stockscope-jp
+python3 -m pip install -r requirements.txt
+EXPORT_DIR=$PWD/data python3 export_daily_jp.py --limit 0
+EXPORT_DIR=$PWD/data python3 build_page.py
+```
+
+`build_page.py` 而家已經直接輸出「全部日股 · 形態評分」同「每日 11:27 自動更新」，**唔使再做事後字串取代**。
+
+## GitHub 自動更新
+
+- Workflow：`.github/workflows/stockscope-jp-daily.yml`（只此一個新檔；舊 `stockscope.yml` 唔改、唔停用）
+- 排程：每日 11:27 HKT（`27 3 * * *` UTC），亦可手動 `workflow_dispatch`
+- 憑證：GitHub Actions 內建 `GITHUB_TOKEN` + `permissions: contents: write`，**唔需要 PAT**
+- 動作：checkout → 裝 `stockscope-jp/requirements.txt` → `export_daily_jp.py --limit 0` → `build_page.py` → **驗證 `stockscope/` 零改動** → 只 commit `stockscope-jp/index.html` + `stockscope-jp/data/` → push 去 `main`
+- GitHub Pages：repo 已經係 Deploy from branch `main` / `/root`，新目錄會自動出現在 `/HTML/stockscope-jp/`
+
+## 注意
+
+- `trade.py` 嘅流動性門檻原本係美元成交額；呢版照用戶設定保留 `$`，所以直接以 `price × volume` 計，未做 JPY→USD 轉換。
+- 行業分類由 yfinance `info.sector` 抓，個別股票可能落入「其他」。
+- Demo 用真實歷史，但只係研究／版面示範，唔係投資建議。

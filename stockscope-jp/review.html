@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Review｜StockScope 日股版</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","Microsoft JhengHei",sans-serif;background:#0a0e17;color:#e8edf7;margin:0;padding:32px}
+  .wrap{max-width:900px;margin:auto;background:#121826;border:1px solid #202a3d;border-radius:14px;padding:28px 32px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  h1{margin-top:0;font-size:1.7rem}
+  .sub{color:#94a3b8;margin-bottom:22px}
+  .btn{display:inline-block;background:#5b8def;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:700;margin:6px 8px 18px 0}
+  .btn.secondary{background:#1c2538;color:#cbd5e1;border:1px solid #334155}
+  ul{line-height:1.9}
+  code{background:#1c2538;padding:2px 6px;border-radius:4px;color:#93c5fd}
+  .note{background:#0f172a;border-left:3px solid #f59e0b;padding:12px 16px;border-radius:6px;color:#fbbf24;margin-top:18px}
+  .note.ok{border-left-color:#22c55e;color:#86efac}
+  .pill{display:inline-block;background:#1e3a5f;color:#93c5fd;padding:3px 10px;border-radius:999px;font-size:12px;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <span class="pill">Full site</span>
+    <span class="pill">Real yfinance data</span>
+    <span class="pill">193 Japanese tickers</span>
+    <span class="pill">$ kept</span>
+    <span class="pill">美股原站保留</span>
+  </div>
+  <h1>StockScope 日股版 Demo Review</h1>
+  <div class="sub">呢個係跟足 <a href="https://matthewyuwanghin.github.io/HTML/stockscope/index.html" style="color:#93c5fd">美股版 StockScope</a> 網站結構 clone 出嚟嘅<strong>獨立日股新站</strong>，唔係上一版淺色 report，亦唔會覆寫美股原站。</div>
+  <a class="btn" href="index.html">打開完整日股 StockScope</a>
+  <a class="btn secondary" href="https://matthewyuwanghin.github.io/HTML/stockscope/index.html">返美股版 StockScope</a>
+
+  <h2>請檢查</h2>
+  <ul>
+    <li>深色主題、頂部導覽、市場環境、篩選器、圖卡／表格切換、彈出完整 K 線圖，係咪同美股版一致。</li>
+    <li>入面係 <code>.T</code> 日股代碼同中文公司名，例如 <code>7203.T 豐田汽車</code>、<code>9984.T 軟銀集團</code>。</li>
+    <li>每張詳細卡有 Finviz 式走勢圖、MACD、頂底指標、A–D 流動性／時機／新鮮度／止蝕、風險回報條、120 日籌碼分布、形態清單。</li>
+    <li>分數、8 維度共振、回測權重、市場環境、行業熱力圖全部用日股真實歷史計過。</li>
+    <li>照你揀咗嘅設定：價錢繼續顯示 <code>$</code>，連結／圖維持 Finviz 風格，冇轉做 ¥／Yahoo Japan。</li>
+    <li>試吓篩選「80 分以上」、「20+ 形態」、搜尋 <code>7203</code> 或 <code>豐田</code>，再撳圖卡睇大圖。</li>
+  </ul>
+
+  <div class="note">
+    Finviz 官方圖對 <code>.T</code> 代碼唔可靠，所以圖卡入面嘅 466×219 白色走勢圖係用真實 yfinance OHLC 喺本機畫成 Finviz 風格，再轉 WebP；下面 MACD／頂底／籌碼分布就直接用同一份日股數據計。
+  </div>
+  <div class="note ok">
+    已生成全部 <strong>193 隻日股</strong>（真實 yfinance 數據，含 <code>1306.T</code> 做基準）。每日 11:27 HKT 由 GitHub Actions 自動重新掃描，只更新 <code>stockscope-jp/</code>；美股 <code>stockscope/</code> 完全唔郁。
+  </div>
+</div>
+</body>
+</html>
