@@ -11,9 +11,9 @@ name: StockScope 形態評分
 
 on:
   schedule:
-    # GitHub cron 用 UTC。香港 23:20 = UTC 15:20
-    # 刻意唔喺整點（:00）—— GitHub 整點負載高，容易漏跑
-    - cron: '50 15 * * *'
+    # GitHub cron 用 UTC。香港 02:03 = UTC 18:03 = 美東 14:03（夏令時收市後約 1.5 小時）
+    # 刻意避開整點（:00）—— GitHub 整點負載高，容易漏跑
+    - cron: '3 18 * * *'
   workflow_dispatch:
     inputs:
       limit:
@@ -135,10 +135,19 @@ jobs:
 
           # 加埋 charts/*.webp（獨立檔案，git 可 delta 壓縮，每日只 +0.43 MB）
           git add stockscope/data stockscope/index.html \
-                  stockscope/macd_panel.js stockscope/build_page.py \
-                  stockscope/export_daily.py stockscope/app/finviz.py \
-                  stockscope/app/trade.py stockscope/app/profile.py \
-                  stockscope/tdx_panel.js
+                  stockscope/macd_panel.js stockscope/chart_render.js \
+                  stockscope/tdx_panel.js \
+                  stockscope/build_page.py stockscope/export_daily.py \
+                  stockscope/requirements.txt \
+                  stockscope/app/__init__.py \
+                  stockscope/app/analysis.py stockscope/app/backtest.py \
+                  stockscope/app/data.py stockscope/app/expectancy.py \
+                  stockscope/app/finviz.py stockscope/app/i18n.py \
+                  stockscope/app/main.py stockscope/app/market.py \
+                  stockscope/app/patterns.py stockscope/app/profile.py \
+                  stockscope/app/screener.py stockscope/app/targets.py \
+                  stockscope/app/trade.py stockscope/app/universe.py \
+                  stockscope/app/version.py
 
           if git diff --staged --quiet; then
             echo "冇新資料，跳過"

@@ -10,6 +10,11 @@
     python3 export_daily.py              # 掃全部（455 隻）
     python3 export_daily.py --limit 80   # 只掃頭 80 隻（快）
     python3 export_daily.py --top 50     # 只導出頭 50 名
+    python3 export_daily.py --no-charts  # 唔抓 Finviz 圖（快 4 分鐘）
+
+Finviz 官方圖（含趨勢線）：
+    抓到之後轉 WebP lossless 內嵌，放喺 docs/data/charts.json
+    448 隻 ≈ 4.2 MB，約 4.5 分鐘（Finviz 每張 ~430ms）
 """
 from __future__ import annotations
 
@@ -20,6 +25,9 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
+
 # 一定要喺 import app 之前設，避免寫入 home 目錄
 os.environ.setdefault("STOCK_CACHE", "/tmp/stock-cache")
 os.environ.setdefault("AUTOWARM", "0")
@@ -28,17 +36,159 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from app import screener as sc          # noqa: E402
 from app.screener import gradeOf        # noqa: E402
+from app.data import bulk_history       # noqa: E402
+from app import profile as prof_mod     # noqa: E402
 from app import market as mkt           # noqa: E402
 from app import backtest as bt          # noqa: E402
 from app.patterns import get_weights    # noqa: E402
 from app.version import VERSION         # noqa: E402
 from app.universe import DEFAULT_UNIVERSE  # noqa: E402
+from app import trade as trade_mod        # noqa: E402
 
 # 預設寫入 docs/data（本機 + StockScope 自己嘅 repo）
 # GitHub Actions 可設 EXPORT_DIR 覆寫（例如 HTML repo 用 stockscope/data）
 _DATA_ROOT = os.environ.get("EXPORT_DIR")
+PERIOD_FOR_CHART = "1y"     # 走勢圖要 1 年歷史（SMA200 需要 200 個交易日）
+
 OUT = Path(_DATA_ROOT) if _DATA_ROOT else (Path(__file__).parent / "docs" / "data")
 HIST = OUT / "history"
+
+# Finviz 官方圖：獨立 .webp 檔案（唔用 base64 內嵌！）
+#
+# 為何唔內嵌 base64？
+#   實測 git 壓縮：base64 圖每日重新 commit → .git 每日 +4.5 MB（一年 1.6 GB）
+#   獨立 .webp 檔案          → .git 每日 +0.43 MB（一年 156 MB）  ← 18 倍差距
+#   原因：PNG/WebP 有 delta 壓縮，base64 係純文字（不可壓縮）
+CHARTS_DIR = OUT / "charts"          # docs/data/charts/*.webp
+CHARTS_MANIFEST = CHARTS_DIR / "index.json"
+
+
+def _tdx_swing(close, high, low, n: int):
+    """(C - LLV(L,n)) / (HHV(H,n) - LLV(L,n)) * 100  —— 通達信式擺動指標。"""
+    ll = low.rolling(n).min()
+    hh = high.rolling(n).max()
+    den = (hh - ll).replace(0, np.nan)
+    return (close - ll) / den * 100
+
+
+def _tdx_sma(s, n: int, m: int = 1):
+    """通達信 SMA(X,N,M)：Y = (M*X + (N-M)*Y_prev) / N  → alpha = M/N。"""
+    return s.ewm(alpha=m / n, adjust=False).mean()
+
+
+def _tdx_topbottom(df, n: int = 160) -> dict | None:
+    """通達信「頂底」複合指標 —— 三條擺動指標平均。
+
+      CS:=(CLOSE-LLV(LOW,8))/(HHV(HIGH,8)-LLV(LOW,8))*100;
+      YJD:=EMA(CS,3);
+      趋势线:=3*SMA(27日擺動,5,1) - 2*SMA(SMA(27日擺動,5,1),3,1);
+      頂部:=EMA(60日擺動,5);
+      頂底:=(YJD+趋势线+頂部)/3;
+    """
+    try:
+        if df is None or len(df) < 70:
+            return None
+        c, h, l = df["Close"], df["High"], df["Low"]
+
+        yjd = _tdx_swing(c, h, l, 8).ewm(span=3, adjust=False).mean()
+
+        rs27 = _tdx_swing(c, h, l, 27)
+        s5 = _tdx_sma(rs27, 5, 1)
+        s3 = _tdx_sma(s5, 3, 1)
+        trend = 3 * s5 - 2 * s3
+
+        top = _tdx_swing(c, h, l, 60).ewm(span=5, adjust=False).mean()
+
+        comp = (yjd + trend + top) / 3
+
+        idx = df.index[-n:]
+        d = df.loc[idx]
+
+        def rnd(s, dg=1):
+            out = []
+            for x in s.loc[idx]:
+                try:
+                    out.append(None if pd.isna(x) else round(float(x), dg))
+                except Exception:
+                    out.append(None)
+            return out
+
+        dates = [ts.strftime("%m-%d") if hasattr(ts, "strftime") else str(ts)
+                 for ts in idx]
+        return {
+            "tb": rnd(comp),      # 頂底（綠，主線）
+            "tb_yjd": rnd(yjd),   # YJD（白）
+            "tb_tr": rnd(trend),  # 趋势线（黃）
+            "tb_top": rnd(top),   # 顶部（紫）
+            "tb_t": dates,
+        }
+    except Exception as e:  # noqa: BLE001
+        print(f"  ⚠️ 頂底指標失敗：{e}")
+        return None
+
+
+def _ohlc(df, n: int = 160) -> dict | None:
+    """抽取完整圖表數據（Finviz 式）：OHLC + 均線 + 成交量 + MACD。
+
+    客戶端用呢啲數字自己畫圖，唔使存 SVG。
+    格式（全部同長度 n，最新喺最後）：
+      o/h/l/c  開高低收
+      v        成交量（股數）
+      s20/50/200  簡單移動平均（冇足夠數據 → null）
+      m/sg/mh  MACD / Signal / Histogram
+      t        日期標籤（MM-DD）
+    """
+    try:
+        if df is None or len(df) < 5:
+            return None
+
+        c = df["Close"]
+        # 均線要用完整歷史計，之後才切片
+        sma = {p: c.rolling(p).mean() for p in (20, 50, 200)}
+
+        # MACD(12,26,9)
+        ema12 = c.ewm(span=12, adjust=False).mean()
+        ema26 = c.ewm(span=26, adjust=False).mean()
+        macd = ema12 - ema26
+        signal = macd.ewm(span=9, adjust=False).mean()
+        hist = macd - signal
+
+        idx = df.index[-n:]
+        d = df.loc[idx]
+
+        def rnd(series, digits=2):
+            out = []
+            for x in series.loc[idx]:
+                try:
+                    out.append(None if pd.isna(x) else round(float(x), digits))
+                except Exception:
+                    out.append(None)
+            return out
+
+        dates = []
+        for ts in idx:
+            try:
+                dates.append(ts.strftime("%m-%d"))
+            except Exception:
+                dates.append("")
+
+        return {
+            "o": rnd(d["Open"]),
+            "h": rnd(d["High"]),
+            "l": rnd(d["Low"]),
+            "c": rnd(d["Close"]),
+            "v": [int(x) if not pd.isna(x) else 0 for x in d["Volume"]],
+            "s20": rnd(sma[20]),
+            "s50": rnd(sma[50]),
+            "s200": rnd(sma[200]),
+            "m": rnd(macd, 3),
+            "sg": rnd(signal, 3),
+            "mh": rnd(hist, 3),
+            "t": dates,
+        }
+    except Exception as e:  # noqa: BLE001
+        print(f"    ⚠️ OHLC 失敗: {e}", flush=True)
+        return None
 
 
 def _clean_row(r: dict) -> dict:
@@ -73,6 +223,69 @@ def _clean_row(r: dict) -> dict:
     }
 
 
+def _build_charts(rows: list[dict], workers: int = 12) -> dict:
+    """下載每隻股票嘅 Finviz 官方 K 線圖，存做 docs/data/charts/{TICKER}.webp。
+
+    回傳 manifest（細細個，唔含圖）：
+        {"generated": ..., "fmt": "webp", "lossless": true,
+         "size": [466, 219], "count": 448, "miss": [...],
+         "tickers": ["RCL", "AMC", ...]}
+    """
+    from app import finviz
+
+    tickers = [r["ticker"] for r in rows if r.get("ticker")]
+    print(f"      ⬇️  抓 Finviz 官方圖（{len(tickers)} 隻，{workers} 線程）…",
+          flush=True)
+
+    t0 = time.time()
+    raw = finviz.fetch_many(
+        tickers, workers=workers,
+        progress=lambda d, t, ok: print(f"          {d}/{t}  成功 {ok}",
+                                        flush=True),
+    )
+    got = {t: v for t, v in raw.items() if v}
+    miss = sorted(t for t, v in raw.items() if not v)
+    el = time.time() - t0
+
+    # 寫檔（逐隻一個 .webp）
+    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+    import base64 as _b64
+    n_bytes = 0
+    for tk, b64 in got.items():
+        try:
+            data = _b64.b64decode(b64)
+            (CHARTS_DIR / f"{tk}.webp").write_bytes(data)
+            n_bytes += len(data)
+        except Exception:
+            miss.append(tk)
+    miss = sorted(set(miss))
+
+    # 清理唔再喺 universe 嘅舊圖
+    valid = set(got) - set(miss)
+    for old in CHARTS_DIR.glob("*.webp"):
+        if old.stem not in valid:
+            try:
+                old.unlink()
+            except Exception:
+                pass
+
+    print(f"      ✅ {len(got)}/{len(tickers)} 張  用咗 {el:.0f}s  "
+          f"{n_bytes / 1024 / 1024:.1f} MB", flush=True)
+    if miss:
+        print(f"      ⚠️ 抓唔到：{', '.join(miss[:12])}"
+              f"{' …' if len(miss) > 12 else ''}", flush=True)
+
+    return {
+        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "fmt": "webp",
+        "lossless": True,
+        "size": [466, 219],
+        "count": len(valid),
+        "miss": miss,
+        "tickers": sorted(valid),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None,
@@ -81,6 +294,10 @@ def main() -> int:
                     help="只導出頭 N 名（唔影響掃描）")
     ap.add_argument("--no-backtest", action="store_true",
                     help="跳過回測（快好多，但冇預期回報數據）")
+    ap.add_argument("--no-charts", action="store_true",
+                    help="跳過 Finviz 官方圖下載（快約 4-5 分鐘）")
+    ap.add_argument("--chart-workers", type=int, default=12,
+                    help="並行下載線程數（預設 12）")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -89,7 +306,7 @@ def main() -> int:
     HIST.mkdir(parents=True, exist_ok=True)
 
     tickers = DEFAULT_UNIVERSE[: args.limit] if args.limit else DEFAULT_UNIVERSE
-    print(f"[1/3] 掃描 {len(tickers)} 隻股票 …", flush=True)
+    print(f"[1/4] 掃描 {len(tickers)} 隻股票 …", flush=True)
 
     data = sc.screen(tickers, force=True)
     rows = data.get("rows", [])
@@ -109,7 +326,7 @@ def main() -> int:
     # ---- 回測（可選）
     bt_summary = None
     if not args.no_backtest:
-        print("[2/3] 跑回測 …", flush=True)
+        print("[2/4] 跑回測 …", flush=True)
         try:
             report = bt.run_backtest(tickers)
             bt.save_cache(report)
@@ -131,11 +348,33 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             print(f"      ⚠️ 回測失敗（唔影響主流程）：{e}", flush=True)
     else:
-        print("[2/3] 跳過回測", flush=True)
+        print("[2/4] 跳過回測", flush=True)
 
     # ---- 寫檔
-    print("[3/3] 寫入 JSON …", flush=True)
-    payload_rows = [_clean_row(r) for r in rows]
+    print("[3/4] 寫入 JSON …", flush=True)
+    # 抽取 OHLC（走勢圖用）
+    # ⚠️ 一定要用 1y：SMA200 要 200 個交易日才有數，
+    #    只用 6mo（126 日）會令 SMA200 全部係 null
+    hist = bulk_history([r["ticker"] for r in rows], period=PERIOD_FOR_CHART) \
+        if rows else {}
+    payload_rows = []
+    for r in rows:
+        cr = _clean_row(r)
+        o = _ohlc(hist.get(r["ticker"]))
+        if o:
+            tb = _tdx_topbottom(hist.get(r["ticker"]))
+            if tb:
+                o.update(tb)          # 同一個 160 日時間軸
+            cr["ohlc"] = o
+        # 交易決策五指標（流動性 / 時機 / 新鮮度 / 止蝕 / 倉位）
+        t = trade_mod.compute_row(cr)
+        if t:
+            cr.update(t)
+        # 籌碼分布（成交量價格分布 / 套牢盤 / POC / 支持阻力）
+        pf = prof_mod.compute_profile(cr)
+        if pf:
+            cr["prof"] = pf
+        payload_rows.append(cr)
     if args.top:
         payload_rows = payload_rows[: args.top]
 
@@ -149,6 +388,7 @@ def main() -> int:
         "weights": get_weights(),
         "backtest": bt_summary,
         "sectors": mkt.sector_heatmap(tickers) if not args.no_backtest else None,
+        "regime": trade_mod.market_regime(payload_rows),
         "rows": payload_rows,
     }
 
@@ -162,6 +402,20 @@ def main() -> int:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8")
 
+    # ---- Finviz 官方圖（獨立檔案）
+    if args.no_charts:
+        print("      ⏭️  跳過 Finviz 圖", flush=True)
+    else:
+        try:
+            manifest = _build_charts(payload_rows, workers=args.chart_workers)
+            CHARTS_MANIFEST.write_text(
+                json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8")
+            print(f"      ✅ charts/index.json  {manifest['count']} 張 "
+                  f"→ docs/data/charts/", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"      ⚠️ Finviz 圖失敗（唔影響主流程）：{e}", flush=True)
+
     # index.json：可用日期清單
     dates = sorted((p.stem for p in HIST.glob("*.json")), reverse=True)
     (OUT / "index.json").write_text(
@@ -169,6 +423,20 @@ def main() -> int:
                    ensure_ascii=False, indent=2),
         encoding="utf-8")
     print(f"      ✅ index.json  {len(dates)} 個日期", flush=True)
+
+    # 自動清理：只保留最近 90 個歷史檔（避免 repo 無限變大）
+    KEEP = 90
+    all_hist = sorted(HIST.glob("*.json"), reverse=True)
+    removed = 0
+    for old in all_hist[KEEP:]:
+        try:
+            old.unlink()
+            removed += 1
+        except Exception:
+            pass
+    if removed:
+        print(f"      🧹 清理 {removed} 個舊歷史檔（保留最近 {KEEP} 日）",
+              flush=True)
 
     elapsed = time.time() - t0
     print(f"\n完成，用咗 {elapsed:.0f} 秒", flush=True)

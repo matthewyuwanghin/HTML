@@ -1,0 +1,12 @@
+# StockScope 每日歷史存檔（每個 ~8 MB，只作存檔，網站唔會讀）
+# 保留喺本機 / runner，但唔再 push 上 GitHub，避免 repo 無限膨脹
+stockscope/data/history/
+
+# Python 快取
+__pycache__/
+*.py[cod]
+.venv/
+
+# 系統檔
+.DS_Store
+Thumbs.db
