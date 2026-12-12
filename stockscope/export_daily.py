@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from app import screener as sc          # noqa: E402
 from app.screener import gradeOf        # noqa: E402
 from app.data import bulk_history       # noqa: E402
+from app import profile as prof_mod     # noqa: E402
 from app import market as mkt           # noqa: E402
 from app import backtest as bt          # noqa: E402
 from app.patterns import get_weights    # noqa: E402
@@ -301,6 +302,10 @@ def main() -> int:
         t = trade_mod.compute_row(cr)
         if t:
             cr.update(t)
+        # 籌碼分布（成交量價格分布 / 套牢盤 / POC / 支持阻力）
+        pf = prof_mod.compute_profile(cr)
+        if pf:
+            cr["prof"] = pf
         payload_rows.append(cr)
     if args.top:
         payload_rows = payload_rows[: args.top]

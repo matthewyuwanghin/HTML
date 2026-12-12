@@ -308,6 +308,36 @@ white-space:nowrap}
 .ptag.g-ma{background:rgba(148,163,184,.13);color:#cbd5e1;border-color:rgba(148,163,184,.28)}
 .ptag.g-volatility{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.26)}
 .ptag.g-candle{background:rgba(236,72,153,.12);color:#f9a8d4;border-color:rgba(236,72,153,.26)}
+/* ===== 籌碼分布（Volume Profile）===== */
+.vp{margin:9px 0 0;padding:9px 11px;background:rgba(91,141,239,.045);
+border:1px solid rgba(91,141,239,.16);border-radius:9px}
+.vp-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;
+margin:0 0 7px}
+.vp-t{font-size:9.5px;font-weight:800;color:#9fc2ff;letter-spacing:.05em;
+text-transform:uppercase}
+.vp-badge{font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:5px}
+.vp-badge.good{background:rgba(34,197,94,.15);color:#86efac}
+.vp-badge.mid{background:rgba(245,158,11,.15);color:#fcd34d}
+.vp-badge.bad{background:rgba(239,68,68,.15);color:#fca5a5}
+.vp-rows{display:flex;flex-direction:column;gap:1.5px}
+.vp-r{display:flex;align-items:center;gap:6px;height:9px}
+.vp-p{font-size:8.5px;color:var(--faint);width:46px;text-align:right;
+font-variant-numeric:tabular-nums;flex:none;font-weight:600}
+.vp-bw{flex:1;height:7px;background:rgba(255,255,255,.03);border-radius:2px;
+overflow:hidden;position:relative}
+.vp-b{display:block;height:100%;border-radius:2px;min-width:1px}
+.vp-b.poc{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.vp-b.trap{background:rgba(239,68,68,.55)}
+.vp-b.prof{background:rgba(34,197,94,.5)}
+.vp-b.thin{background:rgba(100,116,139,.35)}
+.vp-r.cur .vp-p{color:#fff;font-weight:800}
+.vp-r.cur .vp-bw{box-shadow:0 0 0 1px rgba(255,255,255,.5) inset}
+.vp-now{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;
+border-radius:1px;box-shadow:0 0 3px rgba(255,255,255,.7)}
+.vp-ft{display:flex;justify-content:space-between;gap:8px;margin:7px 0 0;
+font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
+.vp-ft b{color:#cbd5e1;font-weight:700}
+.vp-sum{margin:6px 0 0;font-size:10px;color:#94a3b8;line-height:1.5}
 """
 
 JS = r"""
@@ -466,6 +496,54 @@ function patList(r){
   return h;
 }
 
+function profPanel(r){
+  var pf=r.prof;
+  if(!pf||!pf.vp||!pf.vp.length)return '';
+  var vp=pf.vp, price=r.price;
+  var mx=0; for(var i=0;i<vp.length;i++){if(vp[i][2]>mx)mx=vp[i][2];}
+  if(mx<=0)return '';
+
+  // 搵現價落喺邊個箱
+  var ci=-1;
+  for(var i=0;i<vp.length;i++){if(price>=vp[i][0]&&price<=vp[i][1]){ci=i;break;}}
+  if(ci<0) ci = price<vp[0][0] ? 0 : vp.length-1;
+
+  var bcls,blbl;
+  if(pf.trapped>=60){bcls='bad';blbl=pf.trapped.toFixed(0)+'% \u5957\u7262';}
+  else if(pf.trapped>=35){bcls='mid';blbl=pf.trapped.toFixed(0)+'% \u5957\u7262';}
+  else {bcls='good';blbl=pf.trapped.toFixed(0)+'% \u5957\u7262';}
+
+  var h='<div class="vp"><div class="vp-hd">'+
+    '<span class="vp-t">\u7c4c\u78bc\u5206\u5e03 \u00b7 120\u65e5</span>'+
+    '<span class="vp-badge '+bcls+'">'+blbl+'</span></div>';
+
+  // 由上而下畫（高價喺上）
+  h+='<div class="vp-rows">';
+  for(var i=vp.length-1;i>=0;i--){
+    var lo=vp[i][0], hi=vp[i][1], v=vp[i][2];
+    var w=(v/mx*100).toFixed(1);
+    var isPoc = Math.abs(lo-pf.poc)<1e-6 || (pf.poc>=lo&&pf.poc<=hi);
+    var mid=(lo+hi)/2;
+    var cls = isPoc?'poc':(mid>price?'trap':(mid<price?'prof':'thin'));
+    h+='<div class="vp-r'+(i===ci?' cur':'')+'" title="'+money(lo)+'\u2013'+money(hi)+' \u00b7 '+v.toFixed(1)+'%">'+
+      '<span class="vp-p">'+money(mid)+'</span>'+
+      '<span class="vp-bw"><span class="vp-b '+cls+'" style="width:'+w+'%"></span>'+
+      (i===ci?'<span class="vp-now" style="left:'+Math.min(98,Math.max(0,(price-lo)/(hi-lo||1)*100)).toFixed(0)+'%"></span>':'')+
+      '</span></div>';
+  }
+  h+='</div>';
+
+  // 底線資料
+  h+='<div class="vp-ft">'+
+    '<span>\u5e73\u5747\u6210\u672c <b>'+money(pf.ac)+'</b> ('+(pf.ac_dist==null?'\u2014':pct(pf.ac_dist))+')</span>'+
+    '<span>POC <b>'+money(pf.poc)+'</b></span>'+
+    '<span>\u96c6\u4e2d\u5ea6 <b>'+(pf.conc*100).toFixed(0)+'</b></span></div>';
+
+  h+='<div class="vp-sum">'+pf.label+'</div>';
+  h+='</div>';
+  return h;
+}
+
 function fmtDV(v){
   if(v==null)return '\u2014';
   if(v>=1e9)return '$'+(v/1e9).toFixed(1)+'B';
@@ -561,9 +639,9 @@ function drawCards(rows){
     h+='<div class="met"><div class="met-k">C. \u65b0\u9bae\u5ea6</div>'+
        '<div class="met-v" style="color:'+fC+'">'+(r.ds==null?'\u2014':r.ds+'\u65e5')+'</div>'+
        '<div class="met-s">'+fSub+'</div></div>';
-    h+='<div class="met"><div class="met-k">D. \u6b62\u8750</div>'+
+    h+='<div class="met"><div class="met-k">D. \u6b62\u8755</div>'+
        '<div class="met-v" style="color:#f87171">'+money(r.stop)+'</div>'+
-       '<div class="met-s">'+(r.stop?'\u8750 '+pct((r.stop/r.price-1)*100):'\u2014')+'</div></div>';
+       '<div class="met-s">'+(r.stop?'\u8755 '+pct((r.stop/r.price-1)*100):'\u2014')+'</div></div>';
     var pl='\u2014',ps='\u2014',pc2='var(--faint)';
     if(r.pos&&r.pos.shares>0){
       pl=r.pos.shares.toLocaleString()+' \u80a1';
@@ -581,7 +659,7 @@ function drawCards(rows){
       var pP=((r.price-lo)/sp2*100),p1=((r.t1-lo)/sp2*100);
       var rc=r.rr>=2?'rr-good':r.rr>=1.2?'rr-mid':'rr-bad';
       h+='<div class="tgt"><div class="tgt-tr">'+
-        '<span style="color:#f87171"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> \u6b62\u8750 '+money(r.stop)+
+        '<span style="color:#f87171"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> \u6b62\u8755 '+money(r.stop)+
           ' <span style="opacity:.8">('+pct((r.stop/r.price-1)*100)+')</span></span>'+
         '<span class="rr '+rc+'">\u98a8\u96aa\u56de\u5831 1:'+(r.rr==null?'\u2014':r.rr.toFixed(1))+'</span>'+
         '<span style="color:#4ade80"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> '+money(r.t1)+' / '+money(r.t2)+
@@ -593,6 +671,9 @@ function drawCards(rows){
         '<span style="color:var(--text);font-weight:800">\u73fe\u50f9 '+money(r.price)+'</span>'+
         '<span>'+money(r.t2)+'</span></div></div>';
     }
+
+    // 籌碼分布
+    h+=profPanel(r);
 
     // 形態清單（可摺疊）
     h+=patList(r);

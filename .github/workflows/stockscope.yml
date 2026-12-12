@@ -136,7 +136,8 @@ jobs:
           # 加埋 charts/*.webp（獨立檔案，git 可 delta 壓縮，每日只 +0.43 MB）
           git add stockscope/data stockscope/index.html \
                   stockscope/macd_panel.js stockscope/build_page.py \
-                  stockscope/export_daily.py stockscope/app/finviz.py
+                  stockscope/export_daily.py stockscope/app/finviz.py \
+                  stockscope/app/trade.py stockscope/app/profile.py
 
           if git diff --staged --quiet; then
             echo "冇新資料，跳過"
