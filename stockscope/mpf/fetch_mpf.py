@@ -25,13 +25,15 @@ from curl_cffi import requests as cffi
 HERE = pathlib.Path(__file__).resolve().parent
 
 # 輸出位置：同 export_daily.py 用同一個 EXPORT_DIR
-#   · 本機 / StockScope 自己 repo：docs/data/mpf.json
-#   · GitHub HTML repo：stockscope/data/mpf.json（由 workflow 設定）
+#   · 本機 / StockScope 自己 repo：docs/data/mpf_rich.json
+#   · GitHub HTML repo：stockscope/data/mpf_rich.json（由 workflow 設定）
+# ⚠️ 呢個只係「宏利 + 永明」60 隻嘅每日數據；全受託人嘅 453 隻由
+#    fetch_mpf_all.py 合併寫去 mpf.json。
 _DATA_ROOT = os.environ.get("EXPORT_DIR")
 if _DATA_ROOT:
-    OUT_FILE = pathlib.Path(_DATA_ROOT) / "mpf.json"
+    OUT_FILE = pathlib.Path(_DATA_ROOT) / "mpf_rich.json"
 else:
-    OUT_FILE = HERE.parent / "docs" / "data" / "mpf.json"
+    OUT_FILE = HERE.parent / "docs" / "data" / "mpf_rich.json"
 
 # ── 宏利 ──────────────────────────────────────────────────────────
 MANU_BASE = "https://www.manulife.com.hk/bin/funds"

@@ -51,12 +51,19 @@ border:1px solid rgba(32,42,61,.9);font-size:11.5px;color:var(--muted);line-heig
 border:1px solid var(--line);border-radius:5px;padding:2px 7px;font-variant-numeric:tabular-nums}
 .mpfd-obj{font-size:11px;color:var(--faint);line-height:1.7;max-width:900px}
 
-/* 篩選器：類別 / 排序 dropdown */
-#mpfprov select{padding:6px 9px;border-radius:7px;border:1px solid var(--line);
+/* 篩選器：受託人 chips（11 間 → 橫向捲動）+ 類別 / 排序 dropdown */
+#mpfprov{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+#mpfprov::-webkit-scrollbar{height:5px}
+#mpfprov::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+#mpfprov .chip{--pc0:rgba(91,141,239,.16);--pc1:#9dbcfb;--pc2:rgba(91,141,239,.4);
+flex:0 0 auto;white-space:nowrap}
+#mpfprov .chip.on{background:var(--pc0);color:var(--pc1);border-color:var(--pc2);
+box-shadow:inset 0 0 0 1px var(--pc2)}
+.filters select{padding:6px 9px;border-radius:7px;border:1px solid var(--line);
 background:var(--bg);color:var(--muted);font-family:inherit;font-size:11.5px;
 cursor:pointer;max-width:170px}
-#mpfprov select:hover{border-color:#31538f;color:var(--text)}
-#mpfprov select:focus{outline:none;border-color:#5b8def}
+.filters select:hover{border-color:#31538f;color:var(--text)}
+.filters select:focus{outline:none;border-color:#5b8def}
 
 .mpftip{padding:9px 13px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
 @media(max-width:900px){

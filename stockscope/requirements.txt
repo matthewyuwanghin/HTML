@@ -6,3 +6,5 @@ numpy>=1.26
 requests>=2.31
 Pillow>=10.1
 curl_cffi>=0.7      # MPF 宏利官網 Akamai 需要 Chrome TLS 指紋
+openpyxl>=3.1      # MPFA 基金資訊表（xlsx）
+xlrd>=2.0           # MPFA 每月單位價格（xls）

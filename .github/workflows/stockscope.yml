@@ -123,17 +123,20 @@ jobs:
               print('::warning::Finviz 圖偏少')
           "
 
-      - name: 6️⃣ 抓 MPF 基金數據（宏利 + 永明）
+      - name: 6️⃣ 抓 MPF 基金數據（全受託人 453 隻 + 宏利/永明每日）
         env:
           EXPORT_DIR: stockscope/data
           TZ: Asia/Hong_Kong
         run: |
-          # MPF 係長線基金，NAV 每個工作日更新一次（T+1）。
-          # 失敗唔好阻住美股更新：用 || 包住，最多重試 2 次。
+          # 先攞宏利/永明嘅每日 NAV + 技術指標（出 mpf_rich.json）
           python3 stockscope/mpf/fetch_mpf.py --history 260 \
-            || (echo "⚠️ 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260) \
-            || echo "::warning::MPF 抓取失敗（美股資料照更新）"
-          ls -lh stockscope/data/mpf.json 2>/dev/null || true
+            || (echo "⚠️ rich 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260) \
+            || echo "::warning::MPF rich 抓取失敗"
+          # 再攞積金局全市場 453 隻 + 每月單位價格（出 mpf.json，會合并 rich）
+          python3 stockscope/mpf/fetch_mpf_all.py --months 12 \
+            || (echo "⚠️ 全市場第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf_all.py --months 12) \
+            || echo "::warning::MPF 全市場抓取失敗（美股資料照更新）"
+          ls -lh stockscope/data/mpf.json stockscope/data/mpf_rich.json 2>/dev/null || true
 
       - name: 6️⃣b 檢查 MPF
         run: |
@@ -146,10 +149,10 @@ jobs:
           d = json.load(open(p, encoding='utf-8'))
           n = len(d.get('funds', []))
           print(f'MPF 基金: {n} 隻 · 抓取 {d.get("generated")}')
-          if n < 30:
-              print('::warning::MPF 基金數偏少')
+          if n < 300:
+              print('::warning::MPF 基金數偏少（全市場應有 400+ 隻）')
           else:
-              print('✅ MPF 資料正常')
+              print('✅ MPF 全市場資料正常')
           PYEOF
 
       - name: 7️⃣ 生成網頁
@@ -166,7 +169,7 @@ jobs:
           git add stockscope/data stockscope/index.html \
                   stockscope/macd_panel.js stockscope/chart_render.js \
                   stockscope/tdx_panel.js \
-                  stockscope/mpf \
+                  stockscope/mpf stockscope/mpf/fetch_mpf_all.py \
                   stockscope/build_page.py stockscope/export_daily.py \
                   stockscope/requirements.txt \
                   stockscope/app/__init__.py \

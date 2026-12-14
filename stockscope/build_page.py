@@ -44,7 +44,11 @@ def _mpf_css() -> str:
 
 
 def _load_mpf() -> tuple[str, int]:
-    """讀 mpf.json（60 隻基金 + 歷史），回傳 (json 字串, 基金數)。"""
+    """讀 mpf.json（全受託人 453 隻），回傳 (json 字串, 基金數)。
+
+    數據由 mpf/fetch_mpf_all.py 產生：宏利/永明 60 隻帶每日 history + tech，
+    其餘 393 隻帶積金局官方曆年回報/風險/FER/規模 + 每月 NAV。
+    """
     if not MPF_JSON.exists():
         print("⚠️ 搵唔到 mpf.json — MPF 分頁會顯示空提示")
         return "null", 0
@@ -55,6 +59,9 @@ def _load_mpf() -> tuple[str, int]:
         for f in d.get("funds", []):
             f.pop("history", None)
             f.pop("source", None)
+            # 類別 filter 統一用 asset_class（MPFA 隻有 asset）
+            if not f.get("asset_class"):
+                f["asset_class"] = f.get("asset") or ""
         s = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
         n = len(d.get("funds") or [])
         print(f"✅ MPF：{n} 隻基金（{len(s)/1024:.0f} KB）")
@@ -1106,26 +1113,25 @@ def build():
         '\n'
         '  <div id="tab-mpf" style="display:none">\n'
         '    <div class="hero">\n'
-        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u57fa\u91d1\u8a55\u5206</h1>\n'
-        '      <div class="sub">\u5b8f\u5229\u74b0\u7403\u7cbe\u9078 + \u6c38\u660e\u5f69\u8679 \u00b7 \u5b98\u65b9\u6bcf\u65e5 NAV \u00b7 MACD + \u9802\u5e95 + \u8a55\u5206 \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
+        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u5168\u53d7\u8a17\u4eba\u57fa\u91d1\u8a55\u5206</h1>\n'
+        '      <div class="sub">11 \u9593\u53d7\u8a17\u4eba \u00b7 24 \u500b\u8a08\u5283 \u2027 453 \u96bb\u57fa\u91d1 \u00b7 \u7a4d\u91d1\u5c40\u5b98\u65b9\u6bcf\u6708\u4f30\u503c + \u6b77\u5e74\u56de\u5831 \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
         '    </div>\n'
         '    <div class="stats" id="mpfstats"></div>\n'
         '    <div class="card">\n'
-        '      <div class="filters" id="mpfprov">\n'
-        '        <button class="chip on" data-p="all">\u5168\u90e8</button>\n'
-        '        <button class="chip" data-p="\u5b8f\u5229">\u5b8f\u5229</button>\n'
-        '        <button class="chip" data-p="\u6c38\u660e">\u6c38\u660e</button>\n'
+        '      <div class="filters" id="mpfprov"></div>\n'
+        '      <div class="filters">\n'
         '        <select id="mpfcls" title="\u8cc7\u7522\u985e\u5225"></select>\n'
         '        <select id="mpfsort" title="\u6392\u5e8f"></select>\n'
         '        <input type="search" id="mpfq" placeholder="\u641c\u5c0b\u57fa\u91d1\u540d\u6216\u4ee3\u865f\u2026">\n'
         '      </div>\n'
         '      <div id="mpfbody"></div>\n'
         '    </div>\n'
-        '    <div class="note">\u8cc7\u6599\u4f86\u6e90\uff1a\u5b8f\u5229\u5b98\u7db2 <code>manulife.com.hk/bin/funds/*</code> '
+        '    <div class="note">\u8cc7\u6599\u4f86\u6e90\uff1a\u7a4d\u91d1\u5c40\u5f37\u7a4d\u91d1\u57fa\u91d1\u5e73\u81fa <code>mfp.mpfa.org.hk</code>\uff08\u57fa\u91d1\u8cc7\u8a0a\u8868 + \u6bcf\u6708\u55ae\u4f4d\u50f9\u683c\uff09\u00b7 \u5b8f\u5229\u5b98\u7db2 <code>manulife.com.hk/bin/funds/*</code> '
         '\u00b7 \u6c38\u660e\u5b98\u7db2 <code>sunlife.com.hk/webservice/getmpforsofunddata</code>\u3002'
-        '\u56de\u5831\u6578\u5b57\u70ba\u5b98\u65b9\u516c\u4f48\uff08\u6c38\u660e\u6309\u5b63\uff09\uff1b\u8d70\u52e2\u7dda\u70ba\u904e\u53bb\u7d04 1 \u5e74 NAV\u3002'
-        'MACD(12,26,9)\u3001SMA 20/50/200\u3001\u9802\u5e95 (\u901a\u9054\u4fe1\u516c\u5f0f) \u7528\u6bcf\u65e5 NAV \u7b97\uff1b'
-        '\u6b62\u8755 / \u76ee\u6a19\u7528 14 \u9031 ATR\uff08\u57fa\u91d1\u6ce2\u5e45\u6162\uff0c\u7528\u9031\u7dda\u5408\u7406\u5547\uff09\u3002'
+        '\u6b77\u5e74\u56de\u5831\u70ba\u7a4d\u91d1\u5c40\u516c\u4f48\u7684 2021\u20132025 \u5e74\u5ea6\u6578\u5b57\uff1b'
+        '\u6bcf\u6708 NAV \u53d6\u81ea\u7a4d\u91d1\u5c40\u6bcf\u6708\u6210\u5206\u57fa\u91d1\u55ae\u4f4d\u50f9\u683c\uff08\u6700\u8fd1 12 \u6708\uff09\u3002'
+        '\u5b8f\u5229 / \u6c38\u660e\u53e6\u6709\u6bcf\u65e5 NAV \u8d70\u52e2\u548c\u6280\u8853\u6307\u6191\uff1b'
+        '\u5176\u9918\u57fa\u91d1\u7528\u6708\u7dda\u5716\uff08SMA 3/6/12\u3001MACD 6/12/3\uff09\u3002'
         '\u8a55\u5206\u540c\u7f8e\u80a1\u4e00\u6a23 A\u2013F\uff0c\u4f46\u57fa\u91d1\u672c\u8eab\u8207\u80a1\u7968\u4e0d\u540c\uff0c\u53ea\u4f5c\u8d8b\u52e2\u53c3\u8003\u3002'
         '\u50c5\u4f9b\u53c3\u8003\uff0c\u4e0d\u69cb\u6210\u6295\u8cc7\u5efa\u8b70\u3002</div>\n'
         '  </div>\n'
