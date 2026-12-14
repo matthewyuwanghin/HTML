@@ -6,51 +6,75 @@ color:var(--faint);cursor:pointer;font-family:inherit;transition:.13s;white-spac
 .tab:hover:not(.on){color:var(--text)}
 .tab.on{background:rgba(91,141,239,.2);color:#9dbcfb;box-shadow:inset 0 0 0 1px rgba(91,141,239,.45)}
 
-.mpftable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.mpftable thead th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;
-color:var(--faint);font-weight:700;text-align:right;padding:10px 10px;
-border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;background:var(--card);
-user-select:none}
-.mpftable thead th.l{text-align:left}
-.mpftable thead th:hover{color:var(--text)}
-.mpftable tbody tr.mrow{border-bottom:1px solid rgba(32,42,61,.5);cursor:pointer}
-.mpftable tbody tr.mrow:hover{background:rgba(91,141,239,.07)}
-.mpftable tbody tr.mrow.on{background:rgba(91,141,239,.12);box-shadow:inset 3px 0 0 var(--blue)}
-.mpftable tbody td{padding:9px 10px;text-align:right;font-size:12px;white-space:nowrap}
-.mpftable tbody td.l{text-align:left}
-.mf-name{font-weight:700;font-size:12.5px;line-height:1.3}
-.mf-code{font-size:10px;color:var(--faint);font-family:ui-monospace,Menlo,monospace}
+/* 卡片格（同美股 .fvgrid 一樣 2 欄）*/
+#mpfbody.cards .fvgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;padding:14px}
+@media(max-width:980px){#mpfbody.cards .fvgrid{grid-template-columns:1fr}}
+
+/* 長代號（永明 R65-XXXXXX-B）唔好撐爆 header */
+.fvtk.mf-long{font-size:12.5px;letter-spacing:-.2px;font-family:ui-monospace,Menlo,monospace}
+
+/* NAV 圖（自繪 SVG，同 Finviz 圖同一個 466 寬度座標系）*/
+.mfchart{background:#fff;border-radius:6px 6px 0 0;overflow:hidden;line-height:0}
+.mfchart svg{display:block;width:100%;height:auto}
+.mfn-svg text{user-select:none}
+#cbody .mfchart{border-radius:7px 7px 0 0}
+
+/* 冇 NAV 歷史（宏利利息基金）*/
+.mfchart.mfno{display:grid;place-items:center;min-height:150px;padding:20px;line-height:1.6;
+background:#fff;border-radius:6px}
+.fvcard.mf-plain .fvnm{margin-bottom:2px}
+.mfno-t{font-size:12.5px;font-weight:800;color:#334155}
+.mfno-s{font-size:11px;color:#64748b;margin-top:4px;text-align:center}
+
+/* 供應商 / 單位 / 風險 badge（沿用舊 table 樣式）*/
+.mf-prov{display:inline-block;font-size:9.5px;font-weight:800;padding:1px 6px;
+border-radius:4px;margin-right:5px;vertical-align:1px}
+.mf-prov.manu{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+.mf-prov.sun{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
 .mf-unit{font-size:9.5px;color:var(--faint);border:1px solid var(--line);
 padding:0 4px;border-radius:3px;margin-left:4px}
-.mf-ac{font-size:11px;color:var(--muted)}
 .mf-risk{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:6px;
 font-size:10.5px;font-weight:800;padding:0 5px}
 .mfr-1,.mfr-2{background:rgba(34,197,94,.16);color:#4ade80}
 .mfr-3,.mfr-4{background:rgba(245,158,11,.16);color:#fbbf24}
 .mfr-5,.mfr-6{background:rgba(249,115,22,.16);color:#fb923c}
 .mfr-7{background:rgba(239,68,68,.16);color:#f87171}
-.mf-spark{width:118px;height:30px;display:block}
-.mf-prov{display:inline-block;font-size:9.5px;font-weight:800;padding:1px 6px;
-border-radius:4px;margin-right:5px;vertical-align:1px}
-.mf-prov.manu{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
-.mf-prov.sun{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
-.mf-rate{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:4px;
-background:rgba(56,189,248,.15);color:#7dd3fc;border:1px solid rgba(56,189,248,.3);margin-left:4px}
-.mpf-detail td{background:var(--card2);text-align:left !important;padding:11px 14px 13px !important;
-font-size:11.5px;color:var(--muted);line-height:1.75;white-space:normal !important}
-.mpfd-kv{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 8px}
+.mfr-na{background:rgba(100,116,139,.14);color:#94a3b8}
+
+/* 詳情（modal 內）*/
+.mpfd{margin:9px 0 0;padding:9px 11px;background:#0d1420;border-radius:8px;
+border:1px solid rgba(32,42,61,.9);font-size:11.5px;color:var(--muted);line-height:1.75}
+.mpfd-kv{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 6px}
 .mpfd-kv span b{color:var(--text);font-weight:700;margin-left:5px}
-.mpfd-cal{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.mpfd-cal{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 6px;align-items:center}
 .mpfd-cal i{font-style:normal;font-size:10.5px;background:rgba(255,255,255,.05);
 border:1px solid var(--line);border-radius:5px;padding:2px 7px;font-variant-numeric:tabular-nums}
 .mpfd-obj{font-size:11px;color:var(--faint);line-height:1.7;max-width:900px}
+
+/* 篩選器：類別 / 排序 dropdown */
+#mpfprov select{padding:6px 9px;border-radius:7px;border:1px solid var(--line);
+background:var(--bg);color:var(--muted);font-family:inherit;font-size:11.5px;
+cursor:pointer;max-width:170px}
+#mpfprov select:hover{border-color:#31538f;color:var(--text)}
+#mpfprov select:focus{outline:none;border-color:#5b8def}
+
 .mpftip{padding:9px 13px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
 @media(max-width:900px){
-  .mf-spark{width:76px;height:24px}
-  .mpftable .hide-sm{display:none}
   .tabs{margin-left:0}
+  .mpfd-kv{gap:12px}
 }
 @media(max-width:560px){
-  .mpftable thead th,.mpftable tbody td{padding:8px 6px;font-size:11px}
-  .mf-spark{width:56px;height:20px}
+  #mpfprov select{max-width:132px;font-size:11px}
+  .mpfd{padding:7px 8px;font-size:10.5px}
+  .mpfd-kv{gap:10px;font-size:10.5px}
+  .mpfd-cal i{font-size:9.5px;padding:1.5px 5px}
+}
+
+/* 手機版：美股 card 會隱藏 .fvnm，但 MPF 代號（R65-XSLTHC-B）唔睇名唔知係邊隻基金
+   → MPF 保留名稱，放去第二行 */
+@media(max-width:560px){
+  #mpfbody .fvhd{flex-wrap:wrap;row-gap:3px}
+  #mpfbody .fvnm{display:block;order:9;flex:1 1 100%;min-width:0;font-size:11px;
+    white-space:normal;line-height:1.35;padding-bottom:1px}
+  #mpfbody .fvpx{margin-left:auto}
 }

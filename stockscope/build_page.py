@@ -50,11 +50,11 @@ def _load_mpf() -> tuple[str, int]:
         return "null", 0
     try:
         d = json.loads(MPF_JSON.read_text(encoding="utf-8"))
-        # 瘦身：每隻基金最多留 260 點歷史，唔要 source / objective 長文
+        # 瘦身：卡片用嘅係 tech（最後 80 日序列 + 指標），整條 260 日 history
+        # 同 source 唔使內嵌（mpf.json 本身仍然有）。
         for f in d.get("funds", []):
-            h = f.get("history") or []
-            if len(h) > 260:
-                f["history"] = h[-260:]
+            f.pop("history", None)
+            f.pop("source", None)
         s = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
         n = len(d.get("funds") or [])
         print(f"✅ MPF：{n} 隻基金（{len(s)/1024:.0f} KB）")
@@ -1096,7 +1096,7 @@ def build():
         '      <button class="chbtn-close" onclick="closeChart()" title="\u95dc\u9589">\u2715</button>\n'
         '    </div>\n'
         '    <div id="cbody" style="padding:10px 14px 6px"></div>\n'
-        '    <div class="chart-note">\u65e5\u7dda \u00b7 SMA 20/50/200 '
+        '    <div class="chart-note" id="cnote2">\u65e5\u7dda \u00b7 SMA 20/50/200 '
         '\u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf'
         '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 120 \u500b\u4ea4\u6613\u65e5</span></div>\n'
         '  </div>\n'
@@ -1106,8 +1106,8 @@ def build():
         '\n'
         '  <div id="tab-mpf" style="display:none">\n'
         '    <div class="hero">\n'
-        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u57fa\u91d1\u50f9\u683c</h1>\n'
-        '      <div class="sub">\u5b8f\u5229\u74b0\u7403\u7cbe\u9078 + \u6c38\u660e\u5f69\u8679 \u00b7 \u5b98\u65b9\u6bcf\u65e5 NAV \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
+        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u57fa\u91d1\u8a55\u5206</h1>\n'
+        '      <div class="sub">\u5b8f\u5229\u74b0\u7403\u7cbe\u9078 + \u6c38\u660e\u5f69\u8679 \u00b7 \u5b98\u65b9\u6bcf\u65e5 NAV \u00b7 MACD + \u9802\u5e95 + \u8a55\u5206 \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
         '    </div>\n'
         '    <div class="stats" id="mpfstats"></div>\n'
         '    <div class="card">\n'
@@ -1115,6 +1115,8 @@ def build():
         '        <button class="chip on" data-p="all">\u5168\u90e8</button>\n'
         '        <button class="chip" data-p="\u5b8f\u5229">\u5b8f\u5229</button>\n'
         '        <button class="chip" data-p="\u6c38\u660e">\u6c38\u660e</button>\n'
+        '        <select id="mpfcls" title="\u8cc7\u7522\u985e\u5225"></select>\n'
+        '        <select id="mpfsort" title="\u6392\u5e8f"></select>\n'
         '        <input type="search" id="mpfq" placeholder="\u641c\u5c0b\u57fa\u91d1\u540d\u6216\u4ee3\u865f\u2026">\n'
         '      </div>\n'
         '      <div id="mpfbody"></div>\n'
@@ -1122,6 +1124,9 @@ def build():
         '    <div class="note">\u8cc7\u6599\u4f86\u6e90\uff1a\u5b8f\u5229\u5b98\u7db2 <code>manulife.com.hk/bin/funds/*</code> '
         '\u00b7 \u6c38\u660e\u5b98\u7db2 <code>sunlife.com.hk/webservice/getmpforsofunddata</code>\u3002'
         '\u56de\u5831\u6578\u5b57\u70ba\u5b98\u65b9\u516c\u4f48\uff08\u6c38\u660e\u6309\u5b63\uff09\uff1b\u8d70\u52e2\u7dda\u70ba\u904e\u53bb\u7d04 1 \u5e74 NAV\u3002'
+        'MACD(12,26,9)\u3001SMA 20/50/200\u3001\u9802\u5e95 (\u901a\u9054\u4fe1\u516c\u5f0f) \u7528\u6bcf\u65e5 NAV \u7b97\uff1b'
+        '\u6b62\u8755 / \u76ee\u6a19\u7528 14 \u9031 ATR\uff08\u57fa\u91d1\u6ce2\u5e45\u6162\uff0c\u7528\u9031\u7dda\u5408\u7406\u5547\uff09\u3002'
+        '\u8a55\u5206\u540c\u7f8e\u80a1\u4e00\u6a23 A\u2013F\uff0c\u4f46\u57fa\u91d1\u672c\u8eab\u8207\u80a1\u7968\u4e0d\u540c\uff0c\u53ea\u4f5c\u8d8b\u52e2\u53c3\u8003\u3002'
         '\u50c5\u4f9b\u53c3\u8003\uff0c\u4e0d\u69cb\u6210\u6295\u8cc7\u5efa\u8b70\u3002</div>\n'
         '  </div>\n'
         '\n'

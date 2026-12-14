@@ -339,6 +339,8 @@ def main():
                     help="永明 4 個計劃都要（預設只有彩虹計劃 MPF）")
     ap.add_argument("--no-manulife", action="store_true")
     ap.add_argument("--no-sunlife", action="store_true")
+    ap.add_argument("--no-tech", action="store_true",
+                    help="唔計技術指標（MACD / 頂底 / 評分）")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -348,6 +350,17 @@ def main():
     if not args.no_sunlife:
         schemes = list(SL_SCHEMES) if args.all_schemes else ["MPF"]
         funds += fetch_sunlife(schemes, args.history)
+
+    # ── 技術指標（MACD / 頂底 / 評分 / 止蝕 / NAV 分布）──────
+    # 同美股 card 用同一套公式（見 mpf_tech.py），出 tech 欄位。
+    if not args.no_tech:
+        try:
+            from mpf_tech import attach_tech
+            attach_tech(funds)
+            n_ok = sum(1 for f in funds if f.get("tech"))
+            print(f"  → 技術指標：{n_ok}/{len(funds)} 隻有齊 MACD + 頂底", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ⚠️ 技術指標失敗（照出基本資料）：{e}", file=sys.stderr)
 
     payload = {
         "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
@@ -360,6 +373,13 @@ def main():
         },
         "funds": funds,
     }
+    # 安全閥：如果兩邊都抓唔到（例如網絡斷），唔好覆蓋現有 mpf.json
+    if not funds and OUT_FILE.exists():
+        print("⚠️ 0 隻基金（兩個來源都失敗）→ 保留舊 mpf.json，唔覆蓋",
+              file=sys.stderr)
+        sys.exit(1)
+
+    OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                         encoding="utf-8")
     sz = OUT_FILE.stat().st_size
