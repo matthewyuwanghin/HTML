@@ -123,7 +123,36 @@ jobs:
               print('::warning::Finviz 圖偏少')
           "
 
-      - name: 6️⃣ 生成網頁
+      - name: 6️⃣ 抓 MPF 基金數據（宏利 + 永明）
+        env:
+          EXPORT_DIR: stockscope/data
+          TZ: Asia/Hong_Kong
+        run: |
+          # MPF 係長線基金，NAV 每個工作日更新一次（T+1）。
+          # 失敗唔好阻住美股更新：用 || 包住，最多重試 2 次。
+          python3 stockscope/mpf/fetch_mpf.py --history 260 \
+            || (echo "⚠️ 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260) \
+            || echo "::warning::MPF 抓取失敗（美股資料照更新）"
+          ls -lh stockscope/data/mpf.json 2>/dev/null || true
+
+      - name: 6️⃣b 檢查 MPF
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, sys
+          p = 'stockscope/data/mpf.json'
+          if not os.path.exists(p):
+              print('::warning::冇 mpf.json，MPF 分頁會顯示空提示')
+              sys.exit(0)
+          d = json.load(open(p, encoding='utf-8'))
+          n = len(d.get('funds', []))
+          print(f'MPF 基金: {n} 隻 · 抓取 {d.get("generated")}')
+          if n < 30:
+              print('::warning::MPF 基金數偏少')
+          else:
+              print('✅ MPF 資料正常')
+          PYEOF
+
+      - name: 7️⃣ 生成網頁
         env:
           EXPORT_DIR: stockscope/data
         run: python3 stockscope/build_page.py
@@ -137,6 +166,7 @@ jobs:
           git add stockscope/data stockscope/index.html \
                   stockscope/macd_panel.js stockscope/chart_render.js \
                   stockscope/tdx_panel.js \
+                  stockscope/mpf \
                   stockscope/build_page.py stockscope/export_daily.py \
                   stockscope/requirements.txt \
                   stockscope/app/__init__.py \

@@ -5,3 +5,4 @@ pandas>=2.0
 numpy>=1.26
 requests>=2.31
 Pillow>=10.1
+curl_cffi>=0.7      # MPF 宏利官網 Akamai 需要 Chrome TLS 指紋

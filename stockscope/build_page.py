@@ -25,6 +25,43 @@ CHART_JS_FILE = HERE / "chart_render.js"
 CHARTS_FILE = CHARTS_DIR / "index.json"
 MACD_JS_FILE = HERE / "macd_panel.js"
 TDX_JS_FILE  = HERE / "tdx_panel.js"
+# ── MPF 分頁 ──
+MPF_JSON = DATA_DIR / "mpf.json"
+MPF_JS_FILE = HERE / "mpf" / "mpf.js"
+MPF_CSS_FILE = HERE / "mpf" / "mpf.css"
+
+
+def _mpf_js() -> str:
+    if MPF_JS_FILE.exists():
+        return MPF_JS_FILE.read_text(encoding="utf-8")
+    return ""
+
+
+def _mpf_css() -> str:
+    if MPF_CSS_FILE.exists():
+        return MPF_CSS_FILE.read_text(encoding="utf-8")
+    return ""
+
+
+def _load_mpf() -> tuple[str, int]:
+    """讀 mpf.json（60 隻基金 + 歷史），回傳 (json 字串, 基金數)。"""
+    if not MPF_JSON.exists():
+        print("⚠️ 搵唔到 mpf.json — MPF 分頁會顯示空提示")
+        return "null", 0
+    try:
+        d = json.loads(MPF_JSON.read_text(encoding="utf-8"))
+        # 瘦身：每隻基金最多留 260 點歷史，唔要 source / objective 長文
+        for f in d.get("funds", []):
+            h = f.get("history") or []
+            if len(h) > 260:
+                f["history"] = h[-260:]
+        s = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+        n = len(d.get("funds") or [])
+        print(f"✅ MPF：{n} 隻基金（{len(s)/1024:.0f} KB）")
+        return s, n
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠️ mpf.json 讀取失敗：{e}")
+        return "null", 0
 
 
 def _macd_js() -> str:
@@ -993,13 +1030,14 @@ def build():
     charts_json = json.dumps(sorted(charts), ensure_ascii=False,
                              separators=(",", ":"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    mpf_json, mpf_n = _load_mpf()
 
     page = (
         '<!DOCTYPE html>\n<html lang="zh-HK" data-theme="dark">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
         '<title>StockScope — 形態評分</title>\n'
-        f'<style>{CSS}</style>\n'
+        f'<style>{CSS}{_mpf_css()}</style>\n'
         '</head>\n<body>\n'
         '<header><div class="wrap hd">\n'
         '  <div class="brand"><div class="brand-mark">'
@@ -1008,6 +1046,10 @@ def build():
         '<circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>'
         'StockScope</div>\n'
         f'  <span class="pill">● {html.escape(d["date"])}</span>\n'
+        '  <div class="tabs">'
+        '<button class="tab on" data-tab="stocks" onclick="ssTab(\'stocks\')">\u7f8e\u80a1</button>'
+        '<button class="tab" data-tab="mpf" onclick="ssTab(\'mpf\')">MPF</button>'
+        '</div>\n'
         '  <div class="spacer"></div>\n'
         '  <button class="icon-btn" id="theme" title="切換主題">'
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
@@ -1016,6 +1058,7 @@ def build():
         'M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>\n'
         '</div></header>\n\n'
         '<main class="wrap">\n'
+        '  <div id="tab-stocks">\n'
         '  <div class="hero">\n'
         '    <h1>全部美股 · 形態評分</h1>\n'
         '    <div class="sub">45 個技術形態 · 8 維度共振 · 回測加權評分 · 每晚自動更新</div>\n'
@@ -1059,16 +1102,42 @@ def build():
         '  </div>\n'
         '  </div>\n\n'
         '  <div class="note" id="note" style="display:none"></div>\n'
+        '  </div>\n'                       # ← 收 tab-stocks
+        '\n'
+        '  <div id="tab-mpf" style="display:none">\n'
+        '    <div class="hero">\n'
+        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u57fa\u91d1\u50f9\u683c</h1>\n'
+        '      <div class="sub">\u5b8f\u5229\u74b0\u7403\u7cbe\u9078 + \u6c38\u660e\u5f69\u8679 \u00b7 \u5b98\u65b9\u6bcf\u65e5 NAV \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
+        '    </div>\n'
+        '    <div class="stats" id="mpfstats"></div>\n'
+        '    <div class="card">\n'
+        '      <div class="filters" id="mpfprov">\n'
+        '        <button class="chip on" data-p="all">\u5168\u90e8</button>\n'
+        '        <button class="chip" data-p="\u5b8f\u5229">\u5b8f\u5229</button>\n'
+        '        <button class="chip" data-p="\u6c38\u660e">\u6c38\u660e</button>\n'
+        '        <input type="search" id="mpfq" placeholder="\u641c\u5c0b\u57fa\u91d1\u540d\u6216\u4ee3\u865f\u2026">\n'
+        '      </div>\n'
+        '      <div id="mpfbody"></div>\n'
+        '    </div>\n'
+        '    <div class="note">\u8cc7\u6599\u4f86\u6e90\uff1a\u5b8f\u5229\u5b98\u7db2 <code>manulife.com.hk/bin/funds/*</code> '
+        '\u00b7 \u6c38\u660e\u5b98\u7db2 <code>sunlife.com.hk/webservice/getmpforsofunddata</code>\u3002'
+        '\u56de\u5831\u6578\u5b57\u70ba\u5b98\u65b9\u516c\u4f48\uff08\u6c38\u660e\u6309\u5b63\uff09\uff1b\u8d70\u52e2\u7dda\u70ba\u904e\u53bb\u7d04 1 \u5e74 NAV\u3002'
+        '\u50c5\u4f9b\u53c3\u8003\uff0c\u4e0d\u69cb\u6210\u6295\u8cc7\u5efa\u8b70\u3002</div>\n'
+        '  </div>\n'
+        '\n'
         '  <footer><div id="foot"></div></footer>\n'
         '</main>\n\n'
         f'<script>window.__DATA__={payload};</script>\n'
         f'<script>window.__CHARTS__={charts_json};</script>\n'
+        f'<script>window.__MPF__={mpf_json};</script>\n'
         f'<script>{_macd_js()}</script>\n'
         f'<script>{_tdx_js()}</script>\n'
         f'<script>{_chart_js()}</script>\n'
         f'<script>{JS}</script>\n'
+        f'<script>{_mpf_js()}</script>\n'
         '</body>\n</html>\n'
     )
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page, encoding="utf-8")
     print(f"✅ 已生成 {OUT.name}  ({OUT.stat().st_size / 1024:.0f} KB)")
     return 0

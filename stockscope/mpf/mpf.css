@@ -1,0 +1,56 @@
+/* ===== MPF 分頁 ===== */
+.tabs{display:inline-flex;gap:0;background:var(--card);border:1px solid var(--line);
+border-radius:9px;overflow:hidden;margin-left:4px}
+.tab{padding:6px 13px;font-size:12px;font-weight:700;background:none;border:none;
+color:var(--faint);cursor:pointer;font-family:inherit;transition:.13s;white-space:nowrap}
+.tab:hover:not(.on){color:var(--text)}
+.tab.on{background:rgba(91,141,239,.2);color:#9dbcfb;box-shadow:inset 0 0 0 1px rgba(91,141,239,.45)}
+
+.mpftable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mpftable thead th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;
+color:var(--faint);font-weight:700;text-align:right;padding:10px 10px;
+border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;background:var(--card);
+user-select:none}
+.mpftable thead th.l{text-align:left}
+.mpftable thead th:hover{color:var(--text)}
+.mpftable tbody tr.mrow{border-bottom:1px solid rgba(32,42,61,.5);cursor:pointer}
+.mpftable tbody tr.mrow:hover{background:rgba(91,141,239,.07)}
+.mpftable tbody tr.mrow.on{background:rgba(91,141,239,.12);box-shadow:inset 3px 0 0 var(--blue)}
+.mpftable tbody td{padding:9px 10px;text-align:right;font-size:12px;white-space:nowrap}
+.mpftable tbody td.l{text-align:left}
+.mf-name{font-weight:700;font-size:12.5px;line-height:1.3}
+.mf-code{font-size:10px;color:var(--faint);font-family:ui-monospace,Menlo,monospace}
+.mf-unit{font-size:9.5px;color:var(--faint);border:1px solid var(--line);
+padding:0 4px;border-radius:3px;margin-left:4px}
+.mf-ac{font-size:11px;color:var(--muted)}
+.mf-risk{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:6px;
+font-size:10.5px;font-weight:800;padding:0 5px}
+.mfr-1,.mfr-2{background:rgba(34,197,94,.16);color:#4ade80}
+.mfr-3,.mfr-4{background:rgba(245,158,11,.16);color:#fbbf24}
+.mfr-5,.mfr-6{background:rgba(249,115,22,.16);color:#fb923c}
+.mfr-7{background:rgba(239,68,68,.16);color:#f87171}
+.mf-spark{width:118px;height:30px;display:block}
+.mf-prov{display:inline-block;font-size:9.5px;font-weight:800;padding:1px 6px;
+border-radius:4px;margin-right:5px;vertical-align:1px}
+.mf-prov.manu{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+.mf-prov.sun{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.mf-rate{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:4px;
+background:rgba(56,189,248,.15);color:#7dd3fc;border:1px solid rgba(56,189,248,.3);margin-left:4px}
+.mpf-detail td{background:var(--card2);text-align:left !important;padding:11px 14px 13px !important;
+font-size:11.5px;color:var(--muted);line-height:1.75;white-space:normal !important}
+.mpfd-kv{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 8px}
+.mpfd-kv span b{color:var(--text);font-weight:700;margin-left:5px}
+.mpfd-cal{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.mpfd-cal i{font-style:normal;font-size:10.5px;background:rgba(255,255,255,.05);
+border:1px solid var(--line);border-radius:5px;padding:2px 7px;font-variant-numeric:tabular-nums}
+.mpfd-obj{font-size:11px;color:var(--faint);line-height:1.7;max-width:900px}
+.mpftip{padding:9px 13px;font-size:11px;color:var(--faint);border-top:1px solid var(--line)}
+@media(max-width:900px){
+  .mf-spark{width:76px;height:24px}
+  .mpftable .hide-sm{display:none}
+  .tabs{margin-left:0}
+}
+@media(max-width:560px){
+  .mpftable thead th,.mpftable tbody td{padding:8px 6px;font-size:11px}
+  .mf-spark{width:56px;height:20px}
+}
