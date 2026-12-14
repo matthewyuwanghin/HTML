@@ -3,10 +3,14 @@ name: Scan Watchdog
 # ============================================================
 # Safety net for the daily scans.
 #
-# Expected schedule:  US scan 23:07 HKT, JP scan 11:07 HKT
-# This watchdog checks 18, 38 and 68 minutes later:
+# Expected schedule:  US scan 23:07 HKT, JP scan 11:07 HKT, StockScope 02:03 HKT
+# This watchdog checks shortly afterwards:
 #   - if the scan ran (or is running) successfully → does nothing
 #   - if it was dropped / failed / never started → re-triggers it
+#
+# StockScope (stockscope.yml) = 美股 437 隻 + MPF 60 隻基金，一次過抓完。
+# 見實測記錄：GitHub 排程偶爾會遲成 13 小時，所以 StockScope 嘅檢查
+# 同時兼任「確保喺 02:03 HKT 左右真係跑咗」嘅角色。
 #
 # Cron times are deliberately off the hour (:25 / :45) to avoid
 # the same GitHub top-of-hour load drops we are guarding against.
@@ -22,6 +26,11 @@ on:
     - cron: '25 3 * * *'
     - cron: '45 3 * * *'
     - cron: '15 4 * * *'
+    # StockScope checks — 02:35, 02:55 & 03:25 HKT (18:35, 18:55 & 19:25 UTC)
+    # 美股 + MPF 喺同一個 workflow 內抓，所以只需要檢查一個 workflow
+    - cron: '35 18 * * *'
+    - cron: '55 18 * * *'
+    - cron: '25 19 * * *'
   # Manual trigger for testing
   workflow_dispatch:
     inputs:
@@ -34,6 +43,7 @@ on:
           - both
           - us
           - jp
+          - stockscope
       dry_run:
         description: 'Dry run — only report, do NOT trigger anything'
         required: false
@@ -64,6 +74,7 @@ jobs:
             case "${SCHEDULE_CRON:-}" in
               "25 15 * * *"|"45 15 * * *"|"15 16 * * *") TARGET="us" ;;
               "25 3 * * *"|"45 3 * * *"|"15 4 * * *")   TARGET="jp" ;;
+              "35 18 * * *"|"55 18 * * *"|"25 19 * * *") TARGET="stockscope" ;;
               *) TARGET="both" ;;
             esac
           fi
@@ -75,9 +86,11 @@ jobs:
 
           # ---------- helpers ----------
           # window start = today 15:00 UTC (23:00 HKT) for US,
-          #                today 03:00 UTC (11:00 HKT) for JP
+          #                today 03:00 UTC (11:00 HKT) for JP,
+          #                today 18:00 UTC (02:00 HKT) for StockScope
           US_WINDOW=$(date -u -d "$(date -u +%F) 15:00:00" +%s)
           JP_WINDOW=$(date -u -d "$(date -u +%F) 03:00:00" +%s)
+          SS_WINDOW=$(date -u -d "$(date -u +%F) 18:00:00" +%s)
 
           # build auth args only when a token exists (public repos can be read anonymously)
           auth_args=()
@@ -157,9 +170,11 @@ jobs:
           case "$TARGET" in
             us) run_check "daily-scan.yml"    "US stock scan" "$US_WINDOW" || RC=1 ;;
             jp) run_check "jp-daily-scan.yml" "JP stock scan" "$JP_WINDOW" || RC=1 ;;
+            stockscope) run_check "stockscope.yml" "StockScope (US + MPF)" "$SS_WINDOW" || RC=1 ;;
             both)
               run_check "daily-scan.yml"    "US stock scan" "$US_WINDOW" || RC=1
               run_check "jp-daily-scan.yml" "JP stock scan" "$JP_WINDOW" || RC=1
+              run_check "stockscope.yml"    "StockScope (US + MPF)" "$SS_WINDOW" || RC=1
               ;;
             *)
               echo "::error::Unknown target '$TARGET'"
