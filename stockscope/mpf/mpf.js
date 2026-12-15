@@ -210,7 +210,8 @@
   function navPanel(t, f, H) {
     H = H || 219;
     if (!t || !t.c || t.c.length < 2) return '';
-    var W = 466, X0 = 33, DX = 5, n = t.c.length;
+    var W = 466, X0 = 33, n = t.c.length;
+    var DX = t.monthly ? Math.max(6, (W - X0 - 34) / Math.max(1, n - 1)) : 5;
     var c = t.c, s20 = t.s20 || [], s50 = t.s50 || [], s200 = t.s200 || [], tt = t.t || [];
     var lo = Infinity, hi = -Infinity, i, v, j;
     for (i = 0; i < n; i++) {
@@ -243,7 +244,8 @@
     /* 月界垂直格線 + 底部月份 */
     var seg = [], seen = '';
     for (i = 0; i < n; i++) {
-      var mm = String(tt[i] || '').slice(0, 2);
+      var mraw = String(tt[i] || '');
+      var mm = /^[a-z]{3}_/i.test(mraw) ? mraw.slice(0, 3) : mraw.slice(0, 2);
       if (mm !== seen) { seg.push([i, mm]); seen = mm; }
     }
     var MN = { '01': 'Jan', '02': 'Feb', '03': 'Mar', '04': 'Apr', '05': 'May', '06': 'Jun',
@@ -304,6 +306,9 @@
          'font-family="-apple-system,PingFang HK,sans-serif" letter-spacing="-.3">' +
          esc(cdStr.slice(0, 14)) + '</text>';
     var dt = tt.length ? String(tt[tt.length - 1]) : '';
+    if (t.monthly && /^[a-z]{3}_\d{2}$/i.test(dt)) {
+      dt = (MG[dt.slice(0, 3)] || dt.slice(0, 3)) + ' 20' + dt.slice(4);
+    }
     var cw = 0, ck = cfs / 15;
     for (i = 0; i < cdStr.length; i++) cw += (/[A-Z]/.test(cdStr[i]) ? 10.6 : /[0-9]/.test(cdStr[i]) ? 8.8 : 5.4) * ck;
     g += '<text x="' + (6 + cw + 5).toFixed(1) + '" y="15" font-size="8.5" fill="#9aa3ad" ' +
@@ -330,7 +335,8 @@
   /* ── MACD 面板 ─────────────────────────────────────────────── */
   function macdBlock(t, H) {
     if (typeof macdPanel !== 'function') return '';
-    var svg = macdPanel(t.m, t.sg, t.mh, t.t, H || 88);
+    var dxm = t.monthly ? Math.max(6, (466 - 33 - 34) / Math.max(1, (t.c ? t.c.length : 12) - 1)) : 5;
+    var svg = macdPanel(t.m, t.sg, t.mh, t.t, H || 88, dxm);
     if (!svg) return '';
     return '<div class="fvmw">' +
       '<div class="fvml"><span><i class="m"></i>MACD</span>' +

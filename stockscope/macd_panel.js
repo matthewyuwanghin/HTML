@@ -14,14 +14,17 @@
      左邊界差 = 0 px
 */
 var FVW = 466, FVX0 = 33.0, FVDX = 5.0, FVN = 80;
+var MG = { jan: 'Jan', feb: 'Feb', mar: 'Mar', apr: 'Apr', may: 'May', jun: 'Jun',
+           jul: 'Jul', aug: 'Aug', sep: 'Sep', oct: 'Oct', nov: 'Nov', dec: 'Dec' };
 var MN = {
   '01': 'Jan', '02': 'Feb', '03': 'Mar', '04': 'Apr', '05': 'May', '06': 'Jun',
   '07': 'Jul', '08': 'Aug', '09': 'Sep', '10': 'Oct', '11': 'Nov', '12': 'Dec'
 };
 var MCACHE = new Map();
 
-function macdPanel(m, sg, mh, tt, H) {
+function macdPanel(m, sg, mh, tt, H, dx) {
   H = H || 88;
+  var fdx = (typeof dx === 'number' && isFinite(dx) && dx > 0) ? dx : FVDX;
   if (!m || !sg || m.length < 5) {
     return '<div style="height:60px;display:grid;place-items:center;color:#64748b;font-size:10px">\u5187 MACD</div>';
   }
@@ -32,7 +35,7 @@ function macdPanel(m, sg, mh, tt, H) {
   var TT = tt ? tt.slice(i0) : null;
   var n = M.length;
 
-  var key = H + '|' + n + '|' + M[0] + '|' + M[n - 1];
+  var key = H + '|' + n + '|' + fdx.toFixed(3) + '|' + M[0] + '|' + M[n - 1];
   if (MCACHE.has(key)) return MCACHE.get(key);
 
   var dLo = Infinity, dHi = -Infinity, i, v;
@@ -48,7 +51,7 @@ function macdPanel(m, sg, mh, tt, H) {
   var span = (dHi - dLo) || 1;
 
   var padT = 3, padB = 12, bwd = 3.4;
-  function X(i) { return FVX0 + FVDX * i; }
+  function X(i) { return FVX0 + fdx * i; }
   function Y(val) { return padT + ((dHi - val) / span) * (H - padT - padB); }
 
   var zeroY = Y(0), g = '';
@@ -57,7 +60,8 @@ function macdPanel(m, sg, mh, tt, H) {
   if (TT) {
     var seg = [], seen = '';
     for (i = 0; i < n; i++) {
-      var mm = String(TT[i]).slice(0, 2);
+      var mraw = String(TT[i]);
+      var mm = /^[a-z]{3}_/i.test(mraw) ? mraw.slice(0, 3) : mraw.slice(0, 2);
       if (mm !== seen) { seg.push([i, mm]); seen = mm; }
     }
     for (i = 0; i < seg.length; i++) {
@@ -69,7 +73,7 @@ function macdPanel(m, sg, mh, tt, H) {
       g += '<text x="' + gx.toFixed(2) + '" y="' + (H - 3).toFixed(2) +
            '" font-size="8.5" text-anchor="middle" fill="#94a3b8" ' +
            'font-family="-apple-system,PingFang HK,sans-serif">' +
-           (MN[seg[i][1]] || '') + '</text>';
+           (MG[seg[i][1]] || MN[seg[i][1]] || '') + '</text>';
     }
   }
 
