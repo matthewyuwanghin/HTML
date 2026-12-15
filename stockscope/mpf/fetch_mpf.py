@@ -188,17 +188,34 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
     out: list[dict] = []
 
     for scheme in schemes:
-        # 最新估值日
-        last = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
-                                       "sqlKey": "MPF_LAST_VALUATION_DT",
-                                       "sqlParams": [scheme]})
+        # 最新估值日 — 永明間中會空頭回覆（特別係開市後嗰陣），
+        # 所以整個 scheme 最多試 2 次（_original + retry），避免 31 隻突然變 0。
+        last = None
+        for attempt in (1, 2):
+            last = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
+                                           "sqlKey": "MPF_LAST_VALUATION_DT",
+                                           "sqlParams": [scheme]})
+            if last:
+                break
+            if attempt == 1:
+                print(f"  ⚠️ {scheme} 估值日攞唔到，等 8 秒再試…", file=sys.stderr, flush=True)
+                time.sleep(8)
         if not last:
+            print(f"  ⚠️ {scheme} 永明 servlet 冇回應（MPF_LAST_VALUATION_DT 空）— 略過此計劃",
+                  file=sys.stderr, flush=True)
             continue
         vdate = last[0]["LAST_VALUATION_DT"]          # dd/mm/yyyy
         iso = _iso(vdate)
         daily = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
                                         "sqlKey": "MPF_DAILYPRICE",
                                         "sqlParams": [iso, scheme]}) or []
+        if not daily:
+            # 有估值日但冇每日價 → 好可能係 servlet 半死，retry 一次
+            print(f"  ⚠️ {scheme} 每日價空的，等 8 秒再試…", file=sys.stderr, flush=True)
+            time.sleep(8)
+            daily = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
+                                            "sqlKey": "MPF_DAILYPRICE",
+                                            "sqlParams": [iso, scheme]}) or []
         cum = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
                                       "sqlKey": "MPF_CR_PERFORMANCE",
                                       "sqlParams": [iso, scheme]}) or []
@@ -349,9 +366,19 @@ def main():
     funds: list[dict] = []
     if not args.no_manulife:
         funds += fetch_manulife(args.history)
+    n_manu = len(funds)
     if not args.no_sunlife:
         schemes = list(SL_SCHEMES) if args.all_schemes else ["MPF"]
-        funds += fetch_sunlife(schemes, args.history)
+        sun = fetch_sunlife(schemes, args.history)
+        if not sun:
+            print("⚠️ 永明 0 隻（可能 servlet 失敗或網站臨時維護）— 照出宏利，"
+                  "MPF 分頁仲有全市場 453 隻（由 fetch_mpf_all.py 補返月度數據）",
+                  file=sys.stderr)
+        funds += sun
+    if funds and n_manu and not any(f["provider"].startswith("永明") for f in funds):
+        print(f"⚠️ 得返宏利 {n_manu} 隻、冇永明 → rich 數據不完整，"
+              "但全市場 mpf.json 仍會由 fetch_mpf_all.py 產生 453 隻",
+              file=sys.stderr)
 
     # ── 技術指標（MACD / 頂底 / 評分 / 止蝕 / NAV 分布）──────
     # 同美股 card 用同一套公式（見 mpf_tech.py），出 tech 欄位。
@@ -375,9 +402,10 @@ def main():
         },
         "funds": funds,
     }
-    # 安全閥：如果兩邊都抓唔到（例如網絡斷），唔好覆蓋現有 mpf.json
+    # 安全閥：如果兩邊都抓唔到（例如網絡斷），唔好覆蓋現有 mpf_rich.json
     if not funds and OUT_FILE.exists():
-        print("⚠️ 0 隻基金（兩個來源都失敗）→ 保留舊 mpf.json，唔覆蓋",
+        print("⚠️ 0 隻基金（宏利 + 永明都失敗）→ 保留舊 mpf_rich.json，唔覆蓋；"
+              "全市場 mpf.json 由 fetch_mpf_all.py 另外處理",
               file=sys.stderr)
         sys.exit(1)
 
