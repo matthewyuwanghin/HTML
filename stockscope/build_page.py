@@ -1021,7 +1021,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       (b?'\u3002\u57fa\u6e96\u4e2d\u4f4d\u6578 '+b.median+'%\uff0c\u52dd\u7387 '+b.win+'%\uff08n='+b.n.toLocaleString()+'\uff09':'')+'\u3002';
   }
   $('#foot').innerHTML='StockScope v'+DATA.version+' \u00b7 \u8cc7\u6599\u6642\u9593 '+DATA.generated+
-    '<br>\u81ea\u52d5\u66f4\u65b0\uff1a\u6bcf\u665a 23:20\uff08\u9999\u6e2f\u6642\u9593\uff09'+
+    '<br>\u81ea\u52d5\u66f4\u65b0\uff1a\u6bcf\u65e5\u51cc\u6668 02:03\uff08\u9999\u6e2f\u6642\u9593\uff09'+
     '<br><a href="../pattern_scan_report.html">\u2190 睇\u539f\u6709\u8a73\u7d30\u5f62\u614b\u5831\u544a\uff08\u542b\u8d70\u52e2\u5716\uff09</a>'+
     '<br><a href="../index.html">\u2190 \u8fd4\u4e3b\u9801</a>';
 })();

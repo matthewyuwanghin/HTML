@@ -25,6 +25,11 @@ import sys
 import time
 from pathlib import Path
 
+def hkt_now() -> str:
+    """香港時間（HKT = UTC+8，固定，唔依賴 server TZ）。"""
+    return time.strftime("%Y-%m-%d %H:%M HKT", time.gmtime(time.time() + 8 * 3600))
+
+
 import numpy as np
 import pandas as pd
 
@@ -276,7 +281,7 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
               f"{' …' if len(miss) > 12 else ''}", flush=True)
 
     return {
-        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "generated": hkt_now(),
         "fmt": "webp",
         "lossless": True,
         "size": [466, 219],
@@ -379,7 +384,7 @@ def main() -> int:
         payload_rows = payload_rows[: args.top]
 
     payload = {
-        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "generated": hkt_now(),
         "date": today,
         "version": VERSION,
         "universe": len(tickers),
