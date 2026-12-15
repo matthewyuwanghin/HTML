@@ -358,6 +358,9 @@ def main():
                     help="永明 4 個計劃都要（預設只有彩虹計劃 MPF）")
     ap.add_argument("--no-manulife", action="store_true")
     ap.add_argument("--no-sunlife", action="store_true")
+    ap.add_argument("--bct", action="store_true",
+                    help="加埋 BCT 銀聯信託每日 NAV（官方 /bin/servlet，134 隻）")
+    ap.add_argument("--no-bct", action="store_true")
     ap.add_argument("--no-tech", action="store_true",
                     help="唔計技術指標（MACD / 頂底 / 評分）")
     args = ap.parse_args()
@@ -376,9 +379,16 @@ def main():
                   file=sys.stderr)
         funds += sun
     if funds and n_manu and not any(f["provider"].startswith("永明") for f in funds):
-        print(f"⚠️ 得返宏利 {n_manu} 隻、冇永明 → rich 數據不完整，"
-              "但全市場 mpf.json 仍會由 fetch_mpf_all.py 產生 453 隻",
+        print(f"⚠️ 得返宏利 {n_manu} 隻、冇永明 → rich 數據不完整",
               file=sys.stderr)
+    if args.bct and not args.no_bct:
+        try:
+            from fetch_bct import build_funds
+            bct = build_funds(args.history, not args.no_tech)
+            print(f"  → BCT {len(bct)} 隻", flush=True)
+            funds += bct
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠️ BCT 抓取失敗：{e}", file=sys.stderr)
 
     # ── 技術指標（MACD / 頂底 / 評分 / 止蝕 / NAV 分布）──────
     # 同美股 card 用同一套公式（見 mpf_tech.py），出 tech 欄位。
@@ -399,12 +409,13 @@ def main():
         "sources": {
             "manulife": "https://www.manulife.com.hk/bin/funds/fundhistory",
             "sunlife": SL_URL,
+            "bct": "https://www.bcthk.com/zh/mpf-orso/fund-information/fund-prices",
         },
         "funds": funds,
     }
     # 安全閥：如果兩邊都抓唔到（例如網絡斷），唔好覆蓋現有 mpf_rich.json
     if not funds and OUT_FILE.exists():
-        print("⚠️ 0 隻基金（宏利 + 永明都失敗）→ 保留舊 mpf_rich.json，唔覆蓋；"
+        print("⚠️ 0 隻基金（宏利 + 永明 + BCT 都失敗）→ 保留舊 mpf_rich.json，唔覆蓋；"
               "全市場 mpf.json 由 fetch_mpf_all.py 另外處理",
               file=sys.stderr)
         sys.exit(1)

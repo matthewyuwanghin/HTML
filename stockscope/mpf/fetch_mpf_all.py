@@ -206,6 +206,11 @@ def main() -> int:
                     help="攞最近幾多個月份嘅單位價格（預設 1；>1 可做月度走勢）")
     ap.add_argument("--no-rich", action="store_true",
                     help="唔合并 mpf_rich.json（宏利/永明每日 history + tech）")
+    ap.add_argument("--scope", choices=["all", "mpf3"], default="all",
+                    help="all=全市場（預設）；mpf3=只出宏利/永明/BCT 3 間（BCT 用官網每日數據）")
+    ap.add_argument("--history", type=int, default=260,
+                    help="mpf3 時 BCT 每日數據保留日數（預設 260）")
+    ap.add_argument("--no-tech", action="store_true")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -271,6 +276,24 @@ def main() -> int:
             n_rich += 1
         funds.append(rec)
 
+    # ── mpf3：只留宏利 / 永明 / BCT，BCT 用官網每日數據（134 隻）──
+    if args.scope == "mpf3":
+        allow = ("宏利", "永明", "BCT")
+
+        def _in(p: str) -> bool:
+            return any(k in str(p or "") for k in allow)
+
+        funds = [f for f in funds if _in(f.get("provider"))]
+        n_before = len(funds)
+        try:
+            from fetch_bct import build_funds
+            bct = build_funds(args.history, not args.no_tech, verbose=False)
+            print(f"      ✅ BCT 官網 {len(bct)} 隻（6 個強積金計劃，每日 NAV）", flush=True)
+            funds += bct
+        except Exception as e:  # noqa: BLE001
+            print(f"      ⚠️ BCT 抓取失敗：{e}", file=sys.stderr)
+        print(f"      → mpf3：{n_before}（宏利/永明）+ BCT = {len(funds)} 隻", flush=True)
+
     payload = {
         "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
                     .strftime("%Y-%m-%d %H:%M HKT"),
@@ -280,6 +303,7 @@ def main() -> int:
         "sources": {
             "mpfa_fund_info": INFO_URL,
             "mpfa_monthly_price": MONTHLY_PAGE,
+            "bct": "https://www.bcthk.com/zh/mpf-orso/fund-information/fund-prices",
         },
         "funds": funds,
     }
@@ -287,8 +311,11 @@ def main() -> int:
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False,
                                    separators=(",", ":")), encoding="utf-8")
     sz = OUT_FILE.stat().st_size
+    n_nav = sum(1 for f in funds if f.get("nav") is not None)
+    n_hist = sum(1 for f in funds if f.get("nav_months"))
+    n_rich = sum(1 for f in funds if f.get("history") or f.get("tech"))
     print(f"\n✅ {len(funds)} 只基金（有 NAV {n_nav}、有月度走勢 {n_hist}、"
-          f"有每日數據 {n_rich}）→ {OUT_FILE.name}  {sz/1024:.0f} KB"
+          f"有每日數據 {n_rich}；scope={args.scope}）→ {OUT_FILE.name}  {sz/1024:.0f} KB"
           f"  ({time.time()-t0:.0f} 秒)")
     if not funds:
         print("⚠️ 0 隻基金 → 保留舊 mpf.json，唔覆蓋", file=sys.stderr)

@@ -67,11 +67,12 @@
   }
   function provCls(p) { return 'mp' + provIdx(p); }
   function provColor(p) { return PROV_COLORS[provIdx(p)]; }
-  function provShort(p) { return String(p || '\u2014'); }
+  function provShort(p) { var k = String(p || ''); return PROV_SHORT[k] || k || '\u2014'; }
 
   var PROV_ALIAS = {
     '友邦信託': 'aia 友邦',
     '銀聯信託': 'bct 銀聯 bankcommunications',
+    'BCT 銀聯信託': 'bct 銀聯信託 銀聯 bcthk bankcommunications',
     '交通': 'bank of communications 交通銀行',
     '東亞': 'bea 東亞銀行',
     '中銀保誠': 'boc-prudential 中銀保誠',
@@ -82,13 +83,28 @@
     '渣打信托': 'standard chartered 渣打',
     '永明': 'sunlife 永明'
   };
+  /* ── 目前只顯示 3 間受託人（宏利 / 永明 / BCT）── */
+  var PROV_ALLOW = ['宏利', '永明', 'BCT'];
+  function inScope(p) {
+    var s = String(p || '');
+    for (var i = 0; i < PROV_ALLOW.length; i++) {
+      if (s.indexOf(PROV_ALLOW[i]) >= 0) return true;
+    }
+    return false;
+  }
+  var PROV_SHORT = {
+    '宏利 Manulife': '宏利',
+    '永明 Sun Life': '永明',
+    'BCT 銀聯信託': 'BCT'
+  };
   function provAlias(p) { return PROV_ALIAS[String(p || '')] || ''; }
   function normCls(ac) { return String(ac || '').replace(/\u57fa\u91d1$/, ''); }
   function riskCls(r) { return r ? 'mfr-' + Math.max(1, Math.min(7, Math.round(r))) : 'mfr-na'; }
   function shortName(f) {
     var n = String(f.name || '');
     /* 去掉「宏利MPF」「永明彩虹」呢類前綴 */
-    return n.replace(/^\s*[\u5b8f\u5229\u6c38\u660e]?\s*(MPF|\u5f37\u7a4d\u91d1|\u5f69\u8679)?\s*/, '')
+    return n.replace(/^\s*BCT\s+/, '')
+            .replace(/^\s*[\u5b8f\u5229\u6c38\u660e]?\s*(MPF|\u5f37\u7a4d\u91d1|\u5f69\u8679)?\s*/, '')
             .replace(/^\s*[\u5b8f\u5229\u6c38\u660e]\s*/, '') || n;
   }
 
@@ -187,6 +203,7 @@
     var list = (MD && MD.funds) || [], i0;
     for (i0 = 0; i0 < list.length; i0++) list[i0]._i = i0;
     return list.filter(function (f) {
+      if (!inScope(f.provider)) return false;
       if (S.prov !== 'all' && String(f.provider) !== S.prov) return false;
       if (S.cls !== 'all' && normCls(f.asset) !== S.cls) return false;
       if (S.q) {
@@ -737,7 +754,7 @@
     } else {
       h = '<div class="fvgrid">' + list.map(card).join('') + '</div>';
     }
-    var total = ((MD && MD.funds) || []).length;
+    var total = ((MD && MD.funds) || []).filter(function (f) { return inScope(f.provider); }).length;
     h += '<div class="fvperf">\u986f\u793a ' + list.length + ' / ' + total + ' \u96bb\u57fa\u91d1 \u00b7 ' +
       (MD ? esc(MD.generated) : '') + ' \u00b7 \u64b3\u4e00\u4e0b\u5361\u7247\u653e\u5927\u5716\u8868</div>';
     host.innerHTML = h;
@@ -761,8 +778,8 @@
   function stats() {
     var host = document.getElementById('mpfstats');
     if (!host || !MD) return;
-    var f = MD.funds || [];
-    var provs = MD.providers || [];
+    var f = (MD.funds || []).filter(function (x) { return inScope(x.provider); });
+    var provs = (MD.providers || []).filter(function (p) { return inScope(p); });
     var dates = f.map(function (x) { return x.as_of; }).filter(Boolean).sort();
     var latest = dates.length ? dates[dates.length - 1] : '\u2014';
     var scored = f.filter(function (x) { return T(x); });
@@ -774,9 +791,9 @@
       '<div class="stat"><div class="stat-k">\u57fa\u91d1\u7e3d\u6578</div><div class="stat-v">' + f.length +
         '</div><div class="stat-s">' + provs.length + ' \u9593\u53d7\u8a17\u4eba \u00b7 ' + (MD.schemes ? MD.schemes.length : 0) + ' \u500b\u8a08\u5283</div></div>' +
       '<div class="stat"><div class="stat-k">\u6709 NAV</div><div class="stat-v">' + withNav +
-        '<small>/' + f.length + '</small></div><div class="stat-s">\u7a4d\u91d1\u5c40\u6bcf\u6708\u50f9\u683c</div></div>' +
+        '<small>/' + f.length + '</small></div><div class="stat-s">3 \u9593\u53d7\u8a17\u4eba\u6bcf\u65e5</div></div>' +
       '<div class="stat"><div class="stat-k">\u6700\u65b0\u4f30\u503c\u65e5</div><div class="stat-v" ' +
-        'style="font-size:15px">' + esc(latest) + '</div><div class="stat-s">\u5b8f\u5229 / \u6c38\u660e\u6bcf\u65e5</div></div>' +
+        'style="font-size:15px">' + esc(latest) + '</div><div class="stat-s">3 \u9593\u6bcf\u65e5 NAV</div></div>' +
       '<div class="stat"><div class="stat-k">A / B \u7d1a</div><div class="stat-v" style="color:var(--green)">' + ab +
         '<small>/' + scored.length + '</small></div><div class="stat-s">\u8d8b\u52e2\u8a55\u5206 68+</div></div>' +
       '<div class="stat"><div class="stat-k">\u6700\u9ad8\u5206</div><div class="stat-v" style="font-size:15px;color:var(--cyan)">' +
@@ -787,13 +804,18 @@
   function buildControls() {
     var host = document.getElementById('mpfprov');
     if (host) {
-      var provs = (MD && MD.providers) || [];
-      var seen = {}, list = [];
+      var seen = {}, all = [];
       (MD.funds || []).forEach(function (f) {
         var p = String(f.provider || '');
-        if (!seen[p]) { seen[p] = 1; list.push(p); }
+        if (!seen[p]) { seen[p] = 1; all.push(p); }
       });
-      provs.forEach(function (p) { if (!seen[p]) { seen[p] = 1; list.push(p); } });
+      /* 順序固定：宏利 → 永明 → BCT（只包範圍內有數據嘅） */
+      var list = [];
+      PROV_ALLOW.forEach(function (k) {
+        all.forEach(function (p) {
+          if (p.indexOf(k) >= 0 && list.indexOf(p) < 0) list.push(p);
+        });
+      });
       var chips = '<button class="chip on" data-p="all">\u5168\u90e8</button>' + list.map(function (p) {
         var pc = provColor(p);
         return '<button class="chip" data-p="' + esc(p) + '" style="--pc0:' + pc[0] + ';--pc1:' + pc[1] + ';--pc2:' + pc[2] + '">' +
@@ -821,7 +843,9 @@
     var sel = document.getElementById('mpfcls');
     if (sel) {
       var clsSet = {};
-      ((MD && MD.funds) || []).forEach(function (f) { clsSet[normCls(f.asset)] = 1; });
+      ((MD && MD.funds) || []).forEach(function (f) {
+        if (inScope(f.provider)) clsSet[normCls(f.asset)] = 1;
+      });
       var order = ['\u80a1\u7968', '\u6df7\u5408\u8cc7\u7522', '\u50b5\u5238', '\u8ca8\u5e62\u5e02\u5834', '\u4fdd\u8b49'];
       var keys = Object.keys(clsSet).sort(function (a, b) {
         var ia = order.indexOf(a), ib = order.indexOf(b);

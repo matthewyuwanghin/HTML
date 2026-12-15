@@ -43,15 +43,15 @@ def _mpf_css() -> str:
     return ""
 
 
-def _load_mpf() -> tuple[str, int]:
-    """讀 mpf.json（全受託人 453 隻），回傳 (json 字串, 基金數)。
+def _load_mpf() -> tuple[str, int, int]:
+    """讀 mpf.json，回傳 (json 字串, 基金數, 計劃數)。
 
-    數據由 mpf/fetch_mpf_all.py 產生：宏利/永明 60 隻帶每日 history + tech，
-    其餘 393 隻帶積金局官方曆年回報/風險/FER/規模 + 每月 NAV。
+    數據由 mpf/fetch_mpf_all.py --scope mpf3 產生：宏利 / 永明 / BCT 3 間，
+    全部帶每日 history + tech（BCT 用官網每日 NAV）。
     """
     if not MPF_JSON.exists():
         print("⚠️ 搵唔到 mpf.json — MPF 分頁會顯示空提示")
-        return "null", 0
+        return "null", 0, 0
     try:
         d = json.loads(MPF_JSON.read_text(encoding="utf-8"))
         # 瘦身：卡片用嘅係 tech（最後 80 日序列 + 指標），整條 260 日 history
@@ -64,11 +64,12 @@ def _load_mpf() -> tuple[str, int]:
                 f["asset_class"] = f.get("asset") or ""
         s = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
         n = len(d.get("funds") or [])
-        print(f"✅ MPF：{n} 隻基金（{len(s)/1024:.0f} KB）")
-        return s, n
+        nsch = len(d.get("schemes") or [])
+        print(f"✅ MPF：{n} 隻基金 · {nsch} 個計劃（{len(s)/1024:.0f} KB）")
+        return s, n, nsch
     except Exception as e:  # noqa: BLE001
         print(f"⚠️ mpf.json 讀取失敗：{e}")
-        return "null", 0
+        return "null", 0, 0
 
 
 def _macd_js() -> str:
@@ -1037,7 +1038,8 @@ def build():
     charts_json = json.dumps(sorted(charts), ensure_ascii=False,
                              separators=(",", ":"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
-    mpf_json, mpf_n = _load_mpf()
+    mpf_json, mpf_n, mpf_sch = _load_mpf()
+    mpf_prov = 3
 
     page = (
         '<!DOCTYPE html>\n<html lang="zh-HK" data-theme="dark">\n<head>\n'
@@ -1113,8 +1115,8 @@ def build():
         '\n'
         '  <div id="tab-mpf" style="display:none">\n'
         '    <div class="hero">\n'
-        '      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 \u5168\u53d7\u8a17\u4eba\u57fa\u91d1\u8a55\u5206</h1>\n'
-        '      <div class="sub">11 \u9593\u53d7\u8a17\u4eba \u00b7 24 \u500b\u8a08\u5283 \u2027 453 \u96bb\u57fa\u91d1 \u00b7 \u7a4d\u91d1\u5c40\u5b98\u65b9\u6bcf\u6708\u4f30\u503c + \u6b77\u5e74\u56de\u5831 \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
+        f'      <h1>MPF \u5f37\u7a4d\u91d1 \u00b7 {mpf_prov} \u9593\u53d7\u8a17\u4eba\u57fa\u91d1\u8a55\u5206</h1>\n'
+        f'      <div class="sub">{mpf_prov} \u9593\u53d7\u8a17\u4eba \u00b7 {mpf_sch} \u500b\u8a08\u5283 \u2027 {mpf_n} \u96bb\u57fa\u91d1 \u00b7 \u7a4d\u91d1\u5c40\u5b98\u65b9\u6bcf\u6708\u4f30\u503c + \u6b77\u5e74\u56de\u5831 \u00b7 \u5b8f\u5229 / \u6c38\u660e / BCT \u6bcf\u65e5 NAV \u00b7 \u6bcf\u665a\u81ea\u52d5\u66f4\u65b0</div>\n'
         '    </div>\n'
         '    <div class="stats" id="mpfstats"></div>\n'
         '    <div class="card">\n'
@@ -1127,11 +1129,12 @@ def build():
         '      <div id="mpfbody"></div>\n'
         '    </div>\n'
         '    <div class="note">\u8cc7\u6599\u4f86\u6e90\uff1a\u7a4d\u91d1\u5c40\u5f37\u7a4d\u91d1\u57fa\u91d1\u5e73\u81fa <code>mfp.mpfa.org.hk</code>\uff08\u57fa\u91d1\u8cc7\u8a0a\u8868 + \u6bcf\u6708\u55ae\u4f4d\u50f9\u683c\uff09\u00b7 \u5b8f\u5229\u5b98\u7db2 <code>manulife.com.hk/bin/funds/*</code> '
-        '\u00b7 \u6c38\u660e\u5b98\u7db2 <code>sunlife.com.hk/webservice/getmpforsofunddata</code>\u3002'
+        '\u00b7 \u6c38\u660e\u5b98\u7db2 <code>sunlife.com.hk/webservice/getmpforsofunddata</code> '
+        '\u00b7 BCT \u5b98\u7db2 <code>bcthk.com/zh/mpf-orso/fund-information/fund-prices</code>\u3002'
         '\u6b77\u5e74\u56de\u5831\u70ba\u7a4d\u91d1\u5c40\u516c\u4f48\u7684 2021\u20132025 \u5e74\u5ea6\u6578\u5b57\uff1b'
         '\u6bcf\u6708 NAV \u53d6\u81ea\u7a4d\u91d1\u5c40\u6bcf\u6708\u6210\u5206\u57fa\u91d1\u55ae\u4f4d\u50f9\u683c\uff08\u6700\u8fd1 12 \u6708\uff09\u3002'
-        '\u5b8f\u5229 / \u6c38\u660e\u53e6\u6709\u6bcf\u65e5 NAV \u8d70\u52e2\u548c\u6280\u8853\u6307\u6191\uff1b'
-        '\u5176\u9918\u57fa\u91d1\u7528\u6708\u7dda\u5716\uff08SMA 3/6/12\u3001MACD 6/12/3\uff09\u3002'
+        '\u5b8f\u5229 / \u6c38\u660e / BCT \u5747\u7528\u6bcf\u65e5 NAV \u8d70\u52e2\u548c\u6280\u8853\u6307\u6191\uff08SMA 3/6/12\u3001MACD 6/12/3\uff09\uff1b'
+        'BCT \u53ea\u5305\u516d\u500b\u5f37\u7a4d\u91d1\u8a08\u5283\uff08ORSO \u5c6c\u8077\u696d\u9000\u4f11\u8a08\u5283\uff0c\u4e0d\u5c6c\u5f37\u7a4d\u91d1\uff09\u3002'
         '\u8a55\u5206\u540c\u7f8e\u80a1\u4e00\u6a23 A\u2013F\uff0c\u4f46\u57fa\u91d1\u672c\u8eab\u8207\u80a1\u7968\u4e0d\u540c\uff0c\u53ea\u4f5c\u8d8b\u52e2\u53c3\u8003\u3002'
         '\u50c5\u4f9b\u53c3\u8003\uff0c\u4e0d\u69cb\u6210\u6295\u8cc7\u5efa\u8b70\u3002</div>\n'
         '  </div>\n'

@@ -123,18 +123,18 @@ jobs:
               print('::warning::Finviz 圖偏少')
           "
 
-      - name: 6️⃣ 抓 MPF 基金數據（全受託人 453 隻 + 宏利/永明每日）
+      - name: 6️⃣ 抓 MPF 基金數據（宏利 / 永明 / BCT 3 間，全部每日 NAV）
         env:
           EXPORT_DIR: stockscope/data
           TZ: Asia/Hong_Kong
         run: |
-          # 先攞宏利/永明嘅每日 NAV + 技術指標（出 mpf_rich.json）
-          python3 stockscope/mpf/fetch_mpf.py --history 260 \
-            || (echo "⚠️ rich 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260) \
+          # 先攞宏利/永明/BCT 嘅每日 NAV + 技術指標（出 mpf_rich.json）
+          python3 stockscope/mpf/fetch_mpf.py --history 260 --bct \
+            || (echo "⚠️ rich 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260 --bct) \
             || echo "::warning::MPF rich 抓取失敗"
-          # 再攞積金局全市場 453 隻 + 每月單位價格（出 mpf.json，會合并 rich）
-          python3 stockscope/mpf/fetch_mpf_all.py --months 12 \
-            || (echo "⚠️ 全市場第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf_all.py --months 12) \
+          # 再攞積金局全市場 453 隻 + 每月單位價格，但只出 3 間（出 mpf.json）
+          python3 stockscope/mpf/fetch_mpf_all.py --scope mpf3 --months 12 \
+            || (echo "⚠️ 全市場第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf_all.py --scope mpf3 --months 12) \
             || echo "::warning::MPF 全市場抓取失敗（美股資料照更新）"
           ls -lh stockscope/data/mpf.json stockscope/data/mpf_rich.json 2>/dev/null || true
 
@@ -148,11 +148,14 @@ jobs:
               sys.exit(0)
           d = json.load(open(p, encoding='utf-8'))
           n = len(d.get('funds', []))
-          print(f'MPF 基金: {n} 隻 · 抓取 {d.get("generated")}')
-          if n < 300:
-              print('::warning::MPF 基金數偏少（全市場應有 400+ 隻）')
+          provs = d.get('providers', [])
+          print(f'MPF 基金: {n} 隻 · {len(provs)} 間受託人 {provs} · 抓取 {d.get("generated")}')
+          if n < 150:
+              print('::warning::MPF 基金數偏少（3 間應有 170+ 隻）')
+          elif len(provs) != 3:
+              print(f'::warning::MPF 受託人唔止 3 間：{provs}')
           else:
-              print('✅ MPF 全市場資料正常')
+              print('✅ MPF 3 間受託人資料正常')
           PYEOF
 
       - name: 7️⃣ 生成網頁
