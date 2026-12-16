@@ -368,6 +368,89 @@ JS = r"""(function () {
   }
 
   /* ── 頂底面板（每日數據先至有）─────────────────────────────── */
+  /* ── 龍頭之神（大資金 + 訊號）───────────────────────────── */
+  /* 公式來源：用家提供（通達信/富途）；MPF 冇 OHLC，全部以「收盤 NAV」代入 */
+  function _llv(a, k, i) { var s = Infinity, j; for (j = Math.max(0, i - k + 1); j <= i; j++) if (a[j] < s) s = a[j]; return s; }
+  function _hhv(a, k, i) { var s = -Infinity, j; for (j = Math.max(0, i - k + 1); j <= i; j++) if (a[j] > s) s = a[j]; return s; }
+  function _ma(a, k, i) { if (i < k - 1) return null; var s = 0, j; for (j = i - k + 1; j <= i; j++) s += a[j]; return s / k; }
+  function _smaArr(a, k, m) {
+    var r = [], prev = null, i, j;
+    for (i = 0; i < a.length; i++) {
+      if (i < k - 1) { r.push(null); continue; }
+      if (prev == null) { var s = 0; for (j = i - k + 1; j <= i; j++) s += a[j]; prev = s / k; r.push(prev); }
+      else { prev = (m * a[i] + (k - m) * prev) / k; r.push(prev); }
+    }
+    return r;
+  }
+  function _emaArr(a, k) {
+    var r = [], e = null, f = 2 / (k + 1);
+    for (var i = 0; i < a.length; i++) { e = (e == null) ? a[i] : a[i] * f + e * (1 - f); r.push(e); }
+    return r;
+  }
+  function _crossUp(a, b, i) { return i > 0 && a[i - 1] != null && a[i] != null && a[i - 1] <= b && a[i] > b; }
+  function dragonBlock(t, f) {
+    if (!t || !t.c || t.c.length < 30) return '';
+    var C = t.c, TT = t.t || [], n = C.length, i, j;
+    var varSim = [], var1 = [], var2 = [], ma5 = [], rsv5 = [], v4 = [], v13 = [], v14 = [], sig = [];
+    for (i = 0; i < n; i++) {
+      var lo = _llv(C, 30, i), hi = _hhv(C, 30, i), sp = (hi - lo) || 1e-9;
+      varSim.push((C[i] - lo) / sp);
+      var1.push(_ma(varSim.map(function (v, q) { return v * 100 * C[q]; }), 3, i));
+    }
+    for (i = 0; i < n; i++) var2.push(var1[i] != null && var1[i] > 10 ? var1[i] / 2 : 0);
+    for (i = 0; i < n; i++) ma5.push(_ma(var2, 5, i));
+    /* 下面 v4/v13/v14 只用來計「龍頭之神訊號」，唔再畫出嚟 */
+    for (i = 0; i < n; i++) {
+      var lo5 = _llv(C, 5, i), hi5 = _hhv(C, 5, i), sp5 = (hi5 - lo5) || 1e-9;
+      rsv5.push((C[i] - lo5) / sp5 * 100);
+    }
+    var s1 = _smaArr(rsv5, 5, 1), s2 = _smaArr(s1.map(function (v) { return v == null ? 0 : v; }), 3, 1);
+    for (i = 0; i < n; i++) v4.push(s1[i] == null ? null : 4 * s1[i] - 3 * (s2[i] || 0));
+    var lo21 = _emaArr(C.map(function (v, q) { return (v - _llv(C, 21, q)) / (((_hhv(C, 21, q)) - _llv(C, 21, q)) || 1e-9) * 100; }), 5);
+    var mid21 = _emaArr(C.map(function (v, q) { return (v - _llv(C, 21, q)) / (((_hhv(C, 21, q)) - _llv(C, 21, q)) || 1e-9) * 50; }), 13);
+    for (i = 0; i < n; i++) { v13.push(lo21[i]); v14.push(mid21[i]); }
+    /* 訊號：VAR9（VAR4 上穿 8 兼升市）/ VAR15（VAR13 上穿 VAR14）/ VAR17（原公式：升>5%） */
+    var lastSig = -999;
+    for (i = 0; i < n; i++) {
+      var v9 = _crossUp(v4, 8, i) && i > 0 && C[i] > C[i - 1];
+      var v15 = _crossUp(v13, v14[i] == null ? 0 : v14[i], i);
+      var v17 = i > 0 && C[i] / C[i - 1] > 1.05 && C[i] >= C[i - 1];
+      var hit = false;
+      if (v9 || v15 || v17) { if ((i - lastSig) > 20 || lastSig < 0) { hit = true; lastSig = i; } }
+      sig.push(hit ? 1 : 0);
+    }
+    var mx = 0;
+    for (j = 0; j < n; j++) { if (var2[j] > mx) mx = var2[j]; if (ma5[j] != null && ma5[j] > mx) mx = ma5[j]; }
+    if (!(mx > 0)) mx = 1;
+    var W = 466, X0 = 33, H1 = 64, Y2 = H1 + 8;
+    var dxc = (W - X0 - 34) / Math.max(1, n - 1);
+    var base1 = Y2 - 6;
+    var h = '<svg viewBox="0 0 466 ' + (Y2 + 6) + '" style="width:100%;display:block" xmlns="http://www.w3.org/2000/svg">';
+    h += '<line x1="' + X0 + '" y1="' + base1 + '" x2="' + (W - 34) + '" y2="' + base1 + '" stroke="rgba(148,163,184,.35)" stroke-width="1"/>';
+    for (j = 0; j < n; j++) {
+      var x = X0 + dxc * j, hgt = var2[j] / mx * (H1 - 8);
+      if (hgt > 0) h += '<rect x="' + (x - 2.2).toFixed(1) + '" y="' + (base1 - hgt).toFixed(1) + '" width="4.4" height="' + hgt.toFixed(1) + '" fill="#ef4444" opacity=".75"/>';
+      if (sig[j]) h += '<path d="M' + x.toFixed(1) + ' ' + (base1 - hgt - 12).toFixed(1) + ' l4 6 l-4 6 l-4 -6 z" fill="#facc15"/>';
+    }
+    var p = [];
+    for (j = 0; j < n; j++) { if (ma5[j] != null) p.push((j ? 'L' : 'M') + (X0 + dxc * j).toFixed(1) + ' ' + (base1 - ma5[j] / mx * (H1 - 8)).toFixed(1)); }
+    if (p.length) h += '<path d="' + p.join('') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"/>';
+    h += '<text x="4" y="' + (base1 - 6) + '" fill="#94a3b8" font-size="9">' + mx.toFixed(0) + '</text>';
+    h += '<text x="4" y="' + (base1 + 10) + '" fill="#64748b" font-size="9">0</text>';
+    h += '</svg>';
+    var sigDates = [];
+    for (j = 0; j < n; j++) if (sig[j]) sigDates.push(TT[j] || '');
+    var cur2 = var2[n - 1], curMa = ma5[n - 1];
+    return '<div class="fvmw tbmw" style="margin-top:6px">' +
+      '<div class="fvml"><span><i style="background:#ef4444"></i>大資金</span>' +
+      '<span style="opacity:.7">龍頭之神</span>' +
+      '<span><i style="background:#fbbf24"></i>大資金均線(5)</span>' +
+      '<span style="margin-left:auto;font-weight:800">今:' + (cur2 || 0).toFixed(1) + ' · 均線 ' + (curMa == null ? '—' : curMa.toFixed(1)) + '</span></div>' +
+      h +
+      '<div style="font-size:10px;color:var(--faint);padding:2px 4px 0">龍頭之神訊號：' +
+        (sigDates.length ? sigDates.slice(-6).join('、') : '近 80 日無') + '</div></div>';
+  }
+
   function tdxBlock(t, H) {
     if (t.monthly || typeof tdxPanel !== 'function') return '';
     var cur = t.tb && t.tb.length ? t.tb[t.tb.length - 1] : null;
@@ -690,6 +773,7 @@ JS = r"""(function () {
       html += '<div class="mfchart" style="border-radius:7px 7px 0 0">' + navPanel(t, f, 250) + '</div>';
       html += macdBlock(t, 100).replace('class="fvmw"', 'class="fvmw" style="border-radius:0 0 7px 7px;padding:5px 0 7px"');
       html += tdxBlock(t, 108).replace('class="fvmw tbmw"', 'class="fvmw tbmw" style="border-radius:7px;margin-top:6px"');
+      html += dragonBlock(t, f);
       html += metrics(t, f);
       html += tgtBar(t, f);
       html += mpfDetail(f, t);
