@@ -65,8 +65,10 @@
     var VH = Math.round(W < 700 ? 60 : 74);   // 成交量高
     var GAP2 = 16;
     var DM = Math.round(VH * 1.5);     // MACD 高
+    var GAP3 = 14;
+    var DG = Math.round(VH * 1.25);    // 大資金高
     var XH = 62;                       // X 軸日期區（45° 文字）
-    var H = MT + MH + GAP + VH + GAP2 + DM + XH;
+    var H = MT + MH + GAP + VH + GAP2 + DM + GAP3 + DG + XH;
 
     var n = ohlc.c.length;
     var C = ohlc.c, O = ohlc.o || C, Hi = ohlc.h || C, Lo = ohlc.l || C;
@@ -79,6 +81,7 @@
     var y0 = MT, y1 = MT + MH;         // 主圖上下
     var vy0 = y1 + GAP, vy1 = vy0 + VH;
     var dy0 = vy1 + GAP2, dy1 = dy0 + DM;
+    var gy0 = dy1 + GAP3, gy1 = gy0 + DG;
 
     /* ---- 縮放範圍（K線 + MA，唔包 MA200 避免壓扁）---- */
     var pHi = -Infinity, pLo = Infinity, i;
@@ -252,10 +255,62 @@
          '" fill="#04101b" font-size="10" font-weight="700" font-family="ui-monospace,Menlo,monospace">' +
          nf(lastC, 2) + '</text>';
 
+    /* ---- 大資金（龍頭之神）---- */
+    var rsv = [], dv1 = [], dv2 = [], dma = [];
+    for (i = 0; i < n; i++) {
+      var gll = Infinity, ghh = -Infinity, kk;
+      for (kk = Math.max(0, i - 29); kk <= i; kk++) {
+        if (Lo[kk] < gll) gll = Lo[kk];
+        if (Hi[kk] > ghh) ghh = Hi[kk];
+      }
+      var gsp = (ghh - gll) || 1e-9;
+      rsv.push((C[i] - gll) / gsp * 100);
+    }
+    for (i = 0; i < n; i++) {
+      if (i < 2) { dv1.push(null); continue; }
+      dv1.push((rsv[i] * C[i] + rsv[i - 1] * C[i - 1] + rsv[i - 2] * C[i - 2]) / 3);
+    }
+    for (i = 0; i < n; i++) dv2.push(dv1[i] != null && dv1[i] > 10 ? dv1[i] / 2 : 0);
+    for (i = 0; i < n; i++) {
+      if (i < 4) { dma.push(null); continue; }
+      dma.push((dv2[i] + dv2[i - 1] + dv2[i - 2] + dv2[i - 3] + dv2[i - 4]) / 5);
+    }
+    var gMax = 0;
+    for (i = 0; i < n; i++) {
+      if (dv2[i] > gMax) gMax = dv2[i];
+      if (dma[i] != null && dma[i] > gMax) gMax = dma[i];
+    }
+    if (!(gMax > 0)) gMax = 1;
+    var GY = function (v) { return gy1 - (v / gMax) * DG; };
+    g += '<line x1="' + ML + '" y1="' + gy1 + '" x2="' + (W - MR) + '" y2="' + gy1 +
+         '" stroke="' + C_GRID + '" stroke-width="1"/>';
+    for (i = 0; i < n; i++) {
+      if (!(dv2[i] > 0)) continue;
+      var gyy = GY(dv2[i]);
+      g += '<rect x="' + (X(i) - cw / 2).toFixed(1) + '" y="' + gyy.toFixed(1) +
+           '" width="' + cw.toFixed(1) + '" height="' + (gy1 - gyy).toFixed(1) +
+           '" fill="' + C_DN + '" opacity=".72"/>';
+    }
+    var gp = [];
+    for (i = 0; i < n; i++) {
+      if (dma[i] == null) continue;
+      gp.push((gp.length ? 'L' : 'M') + X(i).toFixed(1) + ' ' + GY(dma[i]).toFixed(1));
+    }
+    if (gp.length > 1)
+      g += '<polyline points="' + gp.join(' ') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"' +
+           ' stroke-linecap="round" stroke-linejoin="round"/>';
+    g += '<text x="' + (ML + 2) + '" y="' + (gy0 + 11) + '" fill="' + C_AXIS +
+         '" font-size="9.5" font-weight="700" letter-spacing=".04em">大資金</text>';
+    g += '<line x1="' + (ML + 2) + '" y1="' + (gy0 + 15) + '" x2="' + (ML + 58) + '" y2="' +
+         (gy0 + 15) + '" stroke="' + C_GRID + '" stroke-width="1"/>';
+    g += '<text x="' + (W - 6) + '" y="' + ((gy0 + gy1) / 2).toFixed(1) + '" fill="' + C_AXIS +
+         '" font-size="9" opacity=".85" transform="rotate(90 ' + (W - 6) + ' ' +
+         ((gy0 + gy1) / 2).toFixed(1) + ')" text-anchor="middle">資金</text>';
+
     /* ---- X 軸日期（45° 旋轉）---- */
     var wantT = W < 700 ? 5 : 8;
     var stepT = Math.max(1, Math.floor(n / wantT));
-    var xBase = dy1 + 16;
+    var xBase = gy1 + 16;
     for (i = 0; i < n; i += stepT) {
       var t = T[i];
       if (!t) continue;
