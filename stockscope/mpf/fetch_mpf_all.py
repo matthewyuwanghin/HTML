@@ -288,7 +288,39 @@ def main() -> int:
         try:
             from fetch_bct import build_funds
             bct = build_funds(args.history, not args.no_tech, verbose=False)
-            print(f"      ✅ BCT 官網 {len(bct)} 隻（6 個強積金計劃，每日 NAV）", flush=True)
+            # 用積金局官方「曆年回報 / 推出日期 / 風險級別 / 開支比率」補 BCT
+            # （BCT 官網 servlet 唔出呢啲，但積金局基金資訊表有齊）
+            def _nkey(x):
+                x = re.sub(r"[-—－–\s（）()「」]", "", str(x))
+                m = re.search(r"(?:單位類別([A-Z])|([A-Z])類單位)$", x)
+                return (re.sub(r"(單位類別[A-Z]|[A-Z]類單位)$", "", x),
+                        (m.group(1) or m.group(2)) if m else "")
+            def _skey(x):
+                return re.sub(r"[^0-9A-Za-z一-鿿]", "", str(x))
+            mpfa_bct = [d for d in info if "BCT" in str(d.get("scheme") or "")]
+            n_cal = 0
+            for f in bct:
+                n, cls = _nkey(f.get("name"))
+                c = [d for d in mpfa_bct
+                     if _nkey(d.get("name"))[0] == n
+                     and (_skey(d.get("scheme")) in _skey(f.get("scheme"))
+                          or _skey(f.get("scheme")) in _skey(d.get("scheme")))]
+                if len(c) > 1 and cls:
+                    c2 = [d for d in c if _nkey(d.get("name"))[1] == cls]
+                    if c2:
+                        c = c2
+                if not c:
+                    continue
+                d = c[0]
+                cr = {y: v for y, v in (d.get("calendar_returns") or {}).items()
+                      if v is not None}
+                if cr and not (f.get("calendar_returns") or {}):
+                    f["calendar_returns"] = cr
+                    n_cal += 1
+                for k in ("launch", "risk_level", "fer", "size_mhkd"):
+                    if f.get(k) in (None, "") and d.get(k) not in (None, ""):
+                        f[k] = d[k]
+            print(f"      ✅ BCT 官網 {len(bct)} 隻 + 積金局曆年回報 {n_cal} 隻", flush=True)
             funds += bct
         except Exception as e:  # noqa: BLE001
             print(f"      ⚠️ BCT 抓取失敗：{e}", file=sys.stderr)

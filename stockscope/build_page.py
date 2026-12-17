@@ -171,6 +171,18 @@ tbody tr{position:relative}
 tbody tr:hover{background:rgba(91,141,239,.07)}
 tbody td{padding:9px 12px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
 tbody td:first-child{text-align:left}
+.mpf-tog{display:inline-flex;background:var(--card);border:1px solid var(--line);
+border-radius:9px;overflow:hidden;flex:none}
+.mpf-tog button{padding:7px 13px;font-size:12px;font-weight:700;background:none;
+border:0;color:var(--faint);cursor:pointer;font-family:inherit}
+.mpf-tog button.on{background:var(--accent,#5b8def);color:#fff}
+.ann-wrap{overflow-x:auto;padding:0}
+.ann-wrap table{min-width:640px}
+.ann-wrap thead th{background:var(--card)}
+.ann-prov td{padding:9px 12px;font-size:10.5px;font-weight:800;letter-spacing:.05em;
+color:var(--accent,#5b8def);background:rgba(91,141,239,.08);white-space:nowrap;
+text-align:left;border-bottom:1px solid var(--line)}
+.ann-none td{text-align:left;color:var(--faint);font-size:12px;padding:9px 12px}
 .tk{font-weight:800;font-size:12.5px}
 .nm{font-size:10px;color:var(--faint);max-width:190px;overflow:hidden;
 text-overflow:ellipsis;white-space:nowrap}
@@ -1189,6 +1201,8 @@ def build():
         '        <select id="mpfcls" title="\u8cc7\u7522\u985e\u5225"></select>\n'
         '        <select id="mpfsort" title="\u6392\u5e8f"></select>\n'
         '        <input type="search" id="mpfq" placeholder="\u641c\u5c0b\u57fa\u91d1\u540d\u6216\u4ee3\u865f\u2026">\n'
+        '        <div class="mpf-tog"><button data-mv="cards">\u5716\u5361</button>'
+        '<button data-mv="annual">\u5e74\u5ea6\u56de\u5831</button></div>\n'
         '      </div>\n'
         '      <div id="mpfbody"></div>\n'
         '    </div>\n'
