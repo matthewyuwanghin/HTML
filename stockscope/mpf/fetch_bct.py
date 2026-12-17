@@ -127,6 +127,10 @@ def build_funds(history_days: int = 260, with_tech: bool = True,
         return []
     today = dt.date.today()
     start = (today - dt.timedelta(days=int(history_days * 1.6) + 30)).isoformat()
+    # 為咗計「今年至今」(YTD) 回報，一定要攞到上一日曆年最後一日嘅 NAV
+    prev_jan1 = f"{today.year - 1}-01-01"
+    if start > prev_jan1:
+        start = prev_jan1
     uniq: dict[str, str] = {}
     for f in funds:
         uniq.setdefault(f["code"], f["scheme_id"])
@@ -146,11 +150,21 @@ def build_funds(history_days: int = 260, with_tech: bool = True,
             if verbose and done % 20 == 0:
                 print(f"  … {done}/{len(uniq)}", flush=True)
 
+    dec31 = f"{today.year - 1}-12-31"
     out = []
     for f in funds:
-        hist = sorted(prices.get(f["code"]) or [])
+        full = sorted(prices.get(f["code"]) or [])
+        hist = full
         if history_days and len(hist) > history_days:
             hist = hist[-history_days:]
+        base = None
+        for d, p_ in full:
+            if d <= dec31:
+                base = p_
+            else:
+                break
+        last = full[-1][1] if full else None
+        ytd = round((last / base - 1) * 100, 2) if (base and last) else None
         nav = hist[-1][1] if hist else None
         as_of = hist[-1][0] if hist else None
         chg = (round(hist[-1][1] - hist[-2][1], 6) if len(hist) >= 2 else None)
@@ -172,7 +186,8 @@ def build_funds(history_days: int = 260, with_tech: bool = True,
             "change": chg,
             "change_pct": chg_pct,
             "launch": None,
-            "cum_return": {},
+            "cum_return": {"YTD": ytd} if ytd is not None else {},
+            "ytd_return": ytd,
             "calendar_returns": {},
             "history": hist,
             "source": BASE + "/zh/mpf-orso/fund-information/fund-prices",
@@ -211,6 +226,9 @@ def main() -> int:
     # 每一行基金都要 history；同一 code 可能喺多個計劃出現 → cache
     today = dt.date.today()
     start = (today - dt.timedelta(days=int(args.history * 1.6) + 30)).isoformat()
+    prev_jan1 = f"{today.year - 1}-01-01"
+    if start > prev_jan1:
+        start = prev_jan1
 
     uniq = {}
     for f in funds:
@@ -231,12 +249,21 @@ def main() -> int:
             if done % 20 == 0:
                 print(f"  … {done}/{len(uniq)}", flush=True)
 
+    dec31 = f"{today.year - 1}-12-31"
     out = []
     for f in funds:
-        hist = prices.get(f["code"]) or []
-        hist = sorted(hist)
+        full = sorted(prices.get(f["code"]) or [])
+        hist = full
         if args.history and len(hist) > args.history:
             hist = hist[-args.history:]
+        base = None
+        for d, p_ in full:
+            if d <= dec31:
+                base = p_
+            else:
+                break
+        last = full[-1][1] if full else None
+        ytd = round((last / base - 1) * 100, 2) if (base and last) else None
         nav = hist[-1][1] if hist else None
         as_of = hist[-1][0] if hist else None
         chg = (round(hist[-1][1] - hist[-2][1], 6) if len(hist) >= 2 else None)
@@ -258,7 +285,8 @@ def main() -> int:
             "change": chg,
             "change_pct": chg_pct,
             "launch": None,
-            "cum_return": {},
+            "cum_return": {"YTD": ytd} if ytd is not None else {},
+            "ytd_return": ytd,
             "calendar_returns": {},
             "history": hist,
             "source": BASE + "/zh/mpf-orso/fund-information/fund-prices",

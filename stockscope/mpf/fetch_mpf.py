@@ -169,6 +169,7 @@ def fetch_manulife(history_days: int = 0) -> list[dict]:
                 "10Y": _round(_cr(d, "y10"), 2),
                 "SIP": _round(_cr(d, "si"), 2),
             },
+            "ytd_return": _round(_cr(d, "ytd"), 2),
             "calendar_returns": {
                 p["period"]: _round(p.get("value"), 2)
                 for p in ((d.get("calendarYearReturns") or {}).get("periods") or [])
@@ -280,6 +281,7 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
                     "10Y": _pct(c.get("PERFORMANCE_10YR")),
                     "SIP": _pct(c.get("PERFORMANCE_SIP")),
                 },
+                "ytd_return": _pct(c.get("PERFORMANCE_YTD")),
                 "calendar_returns": cal_ret,
                 "history": [[d, v] for d, v in hist],
                 "change": (round(hist[-1][1] - hist[-2][1], 4)

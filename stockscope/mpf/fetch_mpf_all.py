@@ -268,8 +268,8 @@ def main() -> int:
             pick = pick or cands[0]
         if pick:
             for k in ("code", "history", "tech", "change", "change_pct",
-                      "cum_return", "risk", "objective", "source", "as_of",
-                      "nav", "nav_date"):
+                      "cum_return", "ytd_return", "risk", "objective", "source",
+                      "as_of", "nav", "nav_date"):
                 if pick.get(k) not in (None, ""):
                     rec[k] = pick[k]
             rec["rich"] = True

@@ -834,52 +834,58 @@
   /* ── 年度回報表（逐受託人）────────────────────────────────── */
   function drawAnnual(host) {
     var funds = (MD && MD.funds) || [];
-    var ymap = {};
-    funds.forEach(function (f) {
-      if (!inScope(f.provider)) return;
+    var CY = new Date().getFullYear();
+    var ys = [];
+    for (var i = 0; i < 6; i++) ys.push(String(CY - i));   /* 今年 + 前 5 年 */
+    var cur = ys[0];
+    function val(f, y) {
+      if (y === cur) return f.ytd_return;
       var c = f.calendar_returns || {};
-      Object.keys(c).forEach(function (y) { ymap[y] = 1; });
-    });
-    var ys = Object.keys(ymap).sort().reverse();
-    var h = '';
-    if (!ys.length) {
-      h = '<div style="padding:40px;text-align:center;color:var(--faint)">未有用年度回報資料</div>';
-    } else {
-      var provs = (MD.providers || []).filter(function (p) { return inScope(p); });
-      if (S.prov !== 'all') provs = provs.filter(function (p) { return p === S.prov; });
-      if (!provs.length) provs = ['\u5168\u90e8'];
-      h += '<div class="ann-wrap"><table><thead><tr><th>\u57fa\u91d1</th><th>\u6210\u7acb</th>' +
-           ys.map(function (y) { return '<th>' + y + '</th>'; }).join('') +
-           '<th>\u5e73\u5747</th></tr></thead><tbody>';
-      provs.forEach(function (p) {
-        var list = funds.filter(function (f) { return f.provider === p; });
-        if (!list.length) return;
-        h += '<tr class="ann-prov"><td colspan="' + (ys.length + 3) + '">' + esc(p) + '</td></tr>';
-        var wc = list.filter(function (f) { return Object.keys(f.calendar_returns || {}).length; });
-        if (!wc.length) {
-          h += '<tr><td colspan="' + (ys.length + 3) + '" class="ann-none">\u6c92\u6709\u5e74\u5ea6\u56de\u5831\u8cc7\u6599</td></tr>';
-          return;
-        }
-        wc.forEach(function (f) {
-          var c = f.calendar_returns || {}, sm = 0, nn = 0;
-          ys.forEach(function (y) { var v = c[y]; if (v != null && isFinite(v)) { sm += v; nn++; } });
-          var av = nn ? sm / nn : null;
-          h += '<tr><td><div class="tk">' + esc(shortName(f)) + '</div><div class="nm">' + esc(f.code || '') + '</div></td>' +
-               '<td style="color:var(--faint)">' + (f.launch || '\u2014') + '</td>' +
-               ys.map(function (y) {
-                 var v = c[y];
-                 if (v == null) return '<td style="color:var(--faint)">\u2014</td>';
-                 return '<td><span style="color:' + (v >= 0 ? 'var(--green)' : 'var(--red)') + '">' + v.toFixed(2) + '%</span></td>';
-               }).join('') +
-               '<td>' + (av == null ? '<span style="color:var(--faint)">\u2014</span>'
-                 : '<b style="color:' + (av >= 0 ? 'var(--green)' : 'var(--red)') + '">' + av.toFixed(2) + '%</b>') + '</td></tr>';
-        });
-      });
-      h += '</tbody></table></div>';
-      h += '<div class="fvperf">\u986f\u793a ' + funds.filter(function (f) { return inScope(f.provider); }).length +
-           ' \u96bb\u57fa\u91d1 \u00b7 \u5e74\u5ea6\u56de\u5831\u70ba\u5b98\u65b9\u6b21\u5e74\u56de\u5831\uff08\u6700\u65b0\u5b8c\u6574\u5e74\u5ea6\uff09\u00b7 ' +
-           (MD ? esc(MD.generated) : '') + '</div>';
+      return c[y];
     }
+    function hasVal(f) {
+      for (var k = 0; k < ys.length; k++) {
+        var v = val(f, ys[k]);
+        if (v != null && isFinite(v)) return true;
+      }
+      return false;
+    }
+    var h = '';
+    var provs = (MD.providers || []).filter(function (p) { return inScope(p); });
+    if (S.prov !== 'all') provs = provs.filter(function (p) { return p === S.prov; });
+    if (!provs.length) provs = ['\u5168\u90e8'];
+    h += '<div class="ann-wrap"><table><thead><tr><th>\u57fa\u91d1</th><th>\u6210\u7acb</th>' +
+         ys.map(function (y) { return '<th>' + y + (y === cur ? ' \u81f3\u4eca' : '') + '</th>'; }).join('') +
+         '<th>\u5e73\u5747</th></tr></thead><tbody>';
+    provs.forEach(function (p) {
+      var list = funds.filter(function (f) { return f.provider === p; });
+      if (!list.length) return;
+      h += '<tr class="ann-prov"><td colspan="' + (ys.length + 3) + '">' + esc(p) + '</td></tr>';
+      var wc = list.filter(hasVal);
+      if (!wc.length) {
+        h += '<tr><td colspan="' + (ys.length + 3) + '" class="ann-none">\u6c92\u6709\u5e74\u5ea6\u56de\u5831\u8cc7\u6599</td></tr>';
+        return;
+      }
+      wc.forEach(function (f) {
+        var sm = 0, nn = 0;
+        ys.forEach(function (y) { var v = val(f, y); if (v != null && isFinite(v)) { sm += v; nn++; } });
+        var av = nn ? sm / nn : null;
+        h += '<tr><td><div class="tk">' + esc(shortName(f)) + '</div><div class="nm">' + esc(f.code || '') + '</div></td>' +
+             '<td style="color:var(--faint)">' + (f.launch || '\u2014') + '</td>' +
+             ys.map(function (y) {
+               var v = val(f, y);
+               if (v == null || !isFinite(v)) return '<td style="color:var(--faint)">\u2014</td>';
+               return '<td><span style="color:' + (v >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
+                      v.toFixed(2) + '%</span></td>';
+             }).join('') +
+             '<td>' + (av == null ? '<span style="color:var(--faint)">\u2014</span>'
+               : '<b style="color:' + (av >= 0 ? 'var(--green)' : 'var(--red)') + '">' + av.toFixed(2) + '%</b>') + '</td></tr>';
+      });
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="fvperf">\u986f\u793a ' + funds.filter(function (f) { return inScope(f.provider); }).length +
+         ' \u96bb\u57fa\u91d1 \u00b7 ' + cur + ' \u70ba\u5e74\u521d\u81f3\u4eca\uff08YTD\uff09\u00b7 ' +
+         (MD ? esc(MD.generated) : '') + '</div>';
     host.innerHTML = h;
     host.classList.remove('cards');
   }
