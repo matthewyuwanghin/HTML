@@ -76,7 +76,9 @@ jobs:
           zhmap = json.loads(zh.group(1))
           assert len(zhmap) >= 45, f"中文形態名得 {len(zhmap)} 個"
           assert '倒頭肩底' in zhmap.values() and '圓弧底' in zhmap.values(), '中文形態名唔齊'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名")
+          assert 'function dragonPanel' in s and '大資金' in s, '大資金柱 panel 唔見咗'
+          assert '大資金（龍頭之神）' in s, 'modal K 線冇大資金柱'
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 OK")
           PY
 
       - name: Verify US StockScope untouched

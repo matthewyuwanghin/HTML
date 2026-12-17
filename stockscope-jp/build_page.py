@@ -693,6 +693,52 @@ function drawRegime(){
     '</div><div class="rg-adv">'+adv+'</div></div>';
 }
 
+function dragonPanel(r, HH){
+  var o=r.ohlc;
+  if(!o||!o.c||o.c.length<30)return '';
+  var C=o.c, Hi=o.h||C, Lo=o.l||C, n=C.length, i, k;
+  var rsv=[], d1=[], d2=[], m5=[];
+  for(i=0;i<n;i++){
+    var ll=Infinity, hh=-Infinity;
+    for(k=Math.max(0,i-29);k<=i;k++){ if(Lo[k]<ll)ll=Lo[k]; if(Hi[k]>hh)hh=Hi[k]; }
+    var sp=(hh-ll)||1e-9;
+    rsv.push((C[i]-ll)/sp*100);
+  }
+  for(i=0;i<n;i++){
+    if(i<2){d1.push(null);continue;}
+    d1.push((rsv[i]*C[i]+rsv[i-1]*C[i-1]+rsv[i-2]*C[i-2])/3);
+  }
+  for(i=0;i<n;i++)d2.push(d1[i]!=null&&d1[i]>10?d1[i]/2:0);
+  for(i=0;i<n;i++){
+    if(i<4){m5.push(null);continue;}
+    m5.push((d2[i]+d2[i-1]+d2[i-2]+d2[i-3]+d2[i-4])/5);
+  }
+  var mx=0; for(i=0;i<n;i++){if(d2[i]>mx)mx=d2[i]; if(m5[i]!=null&&m5[i]>mx)mx=m5[i];}
+  if(!(mx>0))mx=1;
+  var W=466, X0=33, H2=HH||64, base=H2-6;
+  var dx=(W-X0-34)/Math.max(1,n-1);
+  var h='<svg viewBox="0 0 466 '+H2+'" style="width:100%;display:block" xmlns="http://www.w3.org/2000/svg">';
+  h+='<line x1="'+X0+'" y1="'+base+'" x2="'+(W-34)+'" y2="'+base+'" stroke="rgba(148,163,184,.35)" stroke-width="1"/>';
+  var bw=Math.max(1.2,dx*0.62);
+  for(i=0;i<n;i++){
+    if(!(d2[i]>0))continue;
+    var yy=base-d2[i]/mx*(H2-8);
+    h+='<rect x="'+(X0+dx*i-bw/2).toFixed(1)+'" y="'+yy.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+(base-yy).toFixed(1)+'" fill="#ef4444" opacity=".75"/>';
+  }
+  var pts=[];
+  for(i=0;i<n;i++)if(m5[i]!=null)pts.push((pts.length?'L':'M')+(X0+dx*i).toFixed(1)+' '+(base-m5[i]/mx*(H2-8)).toFixed(1));
+  if(pts.length)h+='<path d="'+pts.join('')+'" fill="none" stroke="#fbbf24" stroke-width="1.8"/>';
+  h+='<text x="4" y="'+(base-6)+'" fill="#94a3b8" font-size="9">'+mx.toFixed(0)+'</text>';
+  h+='<text x="4" y="'+(base+10)+'" fill="#64748b" font-size="9">0</text>';
+  h+='</svg>';
+  var cur2=d2[n-1], curMa=m5[n-1];
+  return '<div class="fvmw tbmw">'
+    +'<div class="fvml"><span><i style="background:#ef4444"></i>大資金</span>'
+    +'<span style="opacity:.7">龍頭之神</span>'
+    +'<span><i style="background:#fbbf24"></i>大資金均線(5)</span>'
+    +'<span style="margin-left:auto;font-weight:800">今:'+(cur2||0).toFixed(1)+' · 均線 '+(curMa==null?'—':curMa.toFixed(1))+'</span></div>'
+    +h+'</div>';
+}
 function drawCards(rows){
   const t0=performance.now();
   let h='<div class="fvgrid">';
@@ -739,6 +785,8 @@ function drawCards(rows){
          '</div>'+
          tdxWrap(r);
     }
+    // 大資金（龍頭之神）— 對齊美股版，放喺 MACD / 頂底之後
+    h+=dragonPanel(r, 64);
     // ===== 交易決策五指標 =====
     h+='<div class="metrics">';
     h+='<div class="met"><div class="met-k">A. \u6d41\u52d5\u6027</div>'+
