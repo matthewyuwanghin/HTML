@@ -888,7 +888,7 @@ JS = r"""(function () {
     });
     h += '</tbody></table></div>';
     h += '<div class="fvperf">\u986f\u793a ' + funds.filter(function (f) { return inScope(f.provider); }).length +
-         ' \u96bb\u57fa\u91d1 \u00b7 ' + cur + ' \u70ba\u5e74\u521d\u81f3\u4eca\uff08YTD\uff09\u00b7 ' +
+         ' \u96bb\u57fa\u91d1 \u00b7 ' + cur + ' \u70ba\u5e74\u521d\u81f3\u4eca\uff08YTD\uff0c\u6309\u6700\u65b0 NAV \u8a08\u7b97\uff09\u00b7 ' +
          (MD ? esc(MD.generated) : '') + '</div>';
     host.innerHTML = h;
     host.classList.remove('cards');

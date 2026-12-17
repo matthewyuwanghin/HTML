@@ -122,6 +122,26 @@ def _post_retry(s, url, body, *, tries=3, timeout=60):
 
 
 # ── 宏利 ──────────────────────────────────────────────────────────
+def _ytd(points: list):
+    """今年至今回報：最新價 ÷ 上一日曆年最後一個交易日價 − 1（用 NAV 計，永遠最新）。"""
+    if not points:
+        return None
+    pts = sorted([x for x in points if x[0] and x[1]])
+    if not pts:
+        return None
+    dec31 = f"{dt.date.today().year - 1}-12-31"
+    base = None
+    for d, p_ in pts:
+        if d <= dec31:
+            base = p_
+        else:
+            break
+    last = pts[-1][1]
+    if not base or not last:
+        return None
+    return round((last / base - 1) * 100, 2)
+
+
 def fetch_manulife(history_days: int = 0) -> list[dict]:
     print("【宏利】29 隻成份基金 …", flush=True)
     s = _session()
@@ -140,6 +160,7 @@ def fetch_manulife(history_days: int = 0) -> list[dict]:
         nav = d.get("nav") or {}
         ph = (hist or {}).get("priceHistory") or []
         points = [[x["asOfDate"], x.get("price")] for x in ph if x.get("price")]
+        ytd = _ytd(points)          # 用全歷史計，唔靠官方（官方可能只出到季末）
         points = points[-history_days:] if history_days else []
         out.append({
             "provider": "宏利 Manulife",
@@ -162,14 +183,14 @@ def fetch_manulife(history_days: int = 0) -> list[dict]:
             "cum_return": {
                 "3M": _round(_cr(d, "m3"), 2),      # 宏利 API 只出 m6，冇 m3
                 "6M": _round(_cr(d, "m6"), 2),
-                "YTD": _round(_cr(d, "ytd"), 2),
+                "YTD": ytd if ytd is not None else _round(_cr(d, "ytd"), 2),
                 "1Y": _round(_cr(d, "y1"), 2),
                 "3Y": _round(_cr(d, "y3"), 2),
                 "5Y": _round(_cr(d, "y5"), 2),
                 "10Y": _round(_cr(d, "y10"), 2),
                 "SIP": _round(_cr(d, "si"), 2),
             },
-            "ytd_return": _round(_cr(d, "ytd"), 2),
+            "ytd_return": ytd,
             "calendar_returns": {
                 p["period"]: _round(p.get("value"), 2)
                 for p in ((d.get("calendarYearReturns") or {}).get("periods") or [])
@@ -226,6 +247,22 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
         cum_by = {r["FUND_CD"]: r for r in cum}
         cal_by = {r["FUND_CD"]: r for r in cal}
 
+        # 永明嘅 PERFORMANCE_YTD 只出到季末（例如 30/09），所以改用 NAV 計年初至今。
+        # 攞「上一日曆年最後一個交易日」嘅 NAV：由 12/31 開始逐日向前試。
+        prev_ye: dict[str, float] = {}
+        for back in range(0, 6):
+            day = (dt.date(dt.date.today().year - 1, 12, 31)
+                   - dt.timedelta(days=back)).isoformat()
+            rows = _post_retry(s, SL_URL, {"domainAndUserName": "hkportal",
+                                           "sqlKey": "MPF_DAILYPRICE",
+                                           "sqlParams": [day, scheme]}, tries=1)
+            if rows:
+                for r in rows:
+                    if r.get("NAV") is not None and r.get("FUND_CD"):
+                        prev_ye[r["FUND_CD"]] = r["NAV"]
+                if prev_ye:
+                    break
+
         # 歷史（逐工作日問）
         hist_by_code: dict[str, list] = {}
         if history_days:
@@ -251,6 +288,10 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
             c = cum_by.get(cd, {})
             y = cal_by.get(cd, {})
             hist = sorted((hist_by_code.get(cd) or {}).items())
+            ye = prev_ye.get(cd)
+            nav_now = _f(r.get("NAV"))
+            ytd = (round((nav_now / ye - 1) * 100, 2)
+                   if (ye and nav_now) else None)
             # 永明曆年回報 key 係相對年份：PERFORMANCE_1PYR = 去年、2PYR = 前年 …（今年 = 今日年份）
             y_now = dt.date.today().year
             cal_ret = {}
@@ -274,14 +315,14 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
                 "launch": _iso(r.get("INCEPTION_DT")),
                 "cum_return": {
                     "3M": _pct(c.get("PERFORMANCE_3M")),
-                    "YTD": _pct(c.get("PERFORMANCE_YTD")),
+                    "YTD": ytd if ytd is not None else _pct(c.get("PERFORMANCE_YTD")),
                     "1Y": _pct(c.get("PERFORMANCE_1YR")),
                     "3Y": _pct(c.get("PERFORMANCE_3YR")),
                     "5Y": _pct(c.get("PERFORMANCE_5YR")),
                     "10Y": _pct(c.get("PERFORMANCE_10YR")),
                     "SIP": _pct(c.get("PERFORMANCE_SIP")),
                 },
-                "ytd_return": _pct(c.get("PERFORMANCE_YTD")),
+                "ytd_return": ytd,
                 "calendar_returns": cal_ret,
                 "history": [[d, v] for d, v in hist],
                 "change": (round(hist[-1][1] - hist[-2][1], 4)
