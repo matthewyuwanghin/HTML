@@ -294,7 +294,7 @@
     var gp = [];
     for (i = 0; i < n; i++) {
       if (dma[i] == null) continue;
-      gp.push((gp.length ? 'L' : 'M') + X(i).toFixed(1) + ' ' + GY(dma[i]).toFixed(1));
+      gp.push(X(i).toFixed(1) + ',' + GY(dma[i]).toFixed(1));
     }
     if (gp.length > 1)
       g += '<polyline points="' + gp.join(' ') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"' +

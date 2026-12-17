@@ -993,8 +993,9 @@
       ((MD && MD.funds) || []).forEach(function (f) {
         if (inScope(f.provider)) clsSet[normCls(f.asset)] = 1;
       });
-      var order = ['\u80a1\u7968', '\u6df7\u5408\u8cc7\u7522', '\u50b5\u5238', '\u8ca8\u5e62\u5e02\u5834', '\u4fdd\u8b49'];
-      var keys = Object.keys(clsSet).sort(function (a, b) {
+      var order = ['\u80a1\u7968', '\u6df7\u5408\u8cc7\u7522', '\u50b5\u5238', '\u8ca8\u5e63\u5e02\u5834', '\u4fdd\u8b49',
+               '\u5f37\u7a4d\u91d1\u4fdd\u5b88', '\u9810\u8a2d\u6295\u8cc7\u7b56\u7565', '\u5176\u4ed6'];
+      var keys = Object.keys(clsSet).filter(function (k) { return k; }).sort(function (a, b) {
         var ia = order.indexOf(a), ib = order.indexOf(b);
         return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'zh-Hant-HK');
       });

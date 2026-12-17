@@ -276,6 +276,15 @@ def main() -> int:
             n_rich += 1
         funds.append(rec)
 
+    # 已終止 / 合併嘅基金：官方清單仍然列出，但全境報價歸零、冇 NAV 可拾。
+    # DHK121 宏利MPF利息基金 —— Manulife 名稱帶「***」、priceHistory 全為 0.0、
+    # asOfDate 停喺 2025-09-01，MPFA 亦冇每月單位價格 → 直接剔除。
+    DROP_CODES = {"DHK121"}
+    n_drop = sum(1 for f in funds if f.get("code") in DROP_CODES)
+    if n_drop:
+        funds = [f for f in funds if f.get("code") not in DROP_CODES]
+        print(f"      ⚠️ 剔除已終止基金 {n_drop} 隻（{', '.join(sorted(DROP_CODES))}）", flush=True)
+
     # ── mpf3：只留宏利 / 永明 / BCT，BCT 用官網每日數據（134 隻）──
     if args.scope == "mpf3":
         allow = ("宏利", "永明", "BCT")
@@ -300,6 +309,8 @@ def main() -> int:
             mpfa_bct = [d for d in info if "BCT" in str(d.get("scheme") or "")]
             n_cal = 0
             for f in bct:
+                if not f.get("asset"):
+                    f["asset"] = _asset(f.get("asset_class_full") or "")
                 n, cls = _nkey(f.get("name"))
                 c = [d for d in mpfa_bct
                      if _nkey(d.get("name"))[0] == n
