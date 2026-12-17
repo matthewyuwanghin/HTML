@@ -2285,7 +2285,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     return r;
   }
   function _crossUp(a, b, i) { return i > 0 && a[i - 1] != null && a[i] != null && a[i - 1] <= b && a[i] > b; }
-  function dragonBlock(t, f) {
+  function dragonBlock(t, f, compact) {
     if (!t || !t.c || t.c.length < 30) return '';
     var C = t.c, TT = t.t || [], n = C.length, i, j;
     var varSim = [], var1 = [], var2 = [], ma5 = [], rsv5 = [], v4 = [], v13 = [], v14 = [], sig = [];
@@ -2344,8 +2344,8 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       '<span><i style="background:#fbbf24"></i>大資金均線(5)</span>' +
       '<span style="margin-left:auto;font-weight:800">今:' + (cur2 || 0).toFixed(1) + ' · 均線 ' + (curMa == null ? '—' : curMa.toFixed(1)) + '</span></div>' +
       h +
-      '<div style="font-size:10px;color:var(--faint);padding:2px 4px 0">龍頭之神訊號：' +
-        (sigDates.length ? sigDates.slice(-6).join('、') : '近 80 日無') + '</div></div>';
+      (compact ? '' : '<div style="font-size:10px;color:var(--faint);padding:2px 4px 0">龍頭之神訊號：' +
+        (sigDates.length ? sigDates.slice(-6).join('、') : '近 80 日無') + '</div>') + '</div>';
   }
 
   function tdxBlock(t, H) {
@@ -2617,6 +2617,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
         '</span></div>';
       h += macdBlock(t, 88);
       h += tdxBlock(t, 96);
+      h += dragonBlock(t, f, true);
       h += metrics(t, f);
       h += tgtBar(t, f);
       h += profPanel(t, f);
