@@ -34,6 +34,7 @@
 - `local_charts.py` — 本機畫圖
 - `app/` — 日股 universe／中文名／1306.T 基準
 - `build_page.py`, `chart_render.js`, `macd_panel.js`, `tdx_panel.js` — 前端產生器（已直接輸出「全部日股」）
+- **預設排序：形態數量（多→少）**，對齊美股版；篩選列有排序選擇器（形態數量／總分／股價／一日升跌／距高位／風險回報／日波幅／代號），表格標題亦可撳嚟排序。設定用 `ss_jp_sort` 獨立儲存，唔會同美股版互相干擾。
 - **大資金／資金柱（龍頭之神）** — 對齊美股版：卡片 MACD／頂底下面有 `dragonPanel()`（紅色柱 + 黃色 5 日均線 + 「今／均線」數值），彈出大圖嘅 `chart_render.js` 亦加咗同一組柱；用 `ohlc.c/h/l` 即時計，唔使改 data pipeline。
 - `app/i18n.py` — 原站嘅繁中翻譯字典；`build_page.py` 由佢抽出 45 個 `PATTERN_NAME` 做 `PATTERN_ZH`，形態清單全部顯示中文（資料本身保留英文 key，唔影響分組／回測）
 

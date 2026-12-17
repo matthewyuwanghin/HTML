@@ -78,7 +78,9 @@ jobs:
           assert '倒頭肩底' in zhmap.values() and '圓弧底' in zhmap.values(), '中文形態名唔齊'
           assert 'function dragonPanel' in s and '大資金' in s, '大資金柱 panel 唔見咗'
           assert '大資金（龍頭之神）' in s, 'modal K 線冇大資金柱'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 OK")
+          assert "return {key:'pattern_count',dir:-1};" in s, '預設排序唔係形態數量'
+          assert 'id="sssSort"' in s, '冇排序選擇器'
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 OK")
           PY
 
       - name: Verify US StockScope untouched

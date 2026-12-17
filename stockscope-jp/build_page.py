@@ -114,6 +114,8 @@ font-family:inherit;white-space:nowrap}
 input[type=search]{flex:1;min-width:130px;padding:6px 11px;border-radius:7px;
 border:1px solid var(--line);background:var(--bg);color:var(--text);
 font-family:inherit;font-size:11.5px}
+#sssSort{font-family:inherit;font-size:11.5px;padding:6px 9px;border-radius:7px;
+border:1px solid var(--line);background:var(--bg);color:var(--text);cursor:pointer}
 table{width:100%;border-collapse:collapse}
 thead th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;
 color:var(--faint);font-weight:700;text-align:right;padding:10px 12px;
@@ -428,7 +430,7 @@ font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
 
 JS = r"""
 const $=s=>document.querySelector(s);
-let DATA=null,FILTER=localStorage.getItem('ss_filter')||'10p',SORT={key:'score',dir:-1},Q='';
+let DATA=null,FILTER=localStorage.getItem('ss_filter')||'10p',SORT=(function(){try{var s=JSON.parse(localStorage.getItem('ss_jp_sort'));if(s&&s.key&&isFinite(s.dir))return s;}catch(e){}return {key:'pattern_count',dir:-1};})(),Q='';
 let VIEW=localStorage.getItem('ss_view')||'cards';
 let CHARTS=new Set(window.__CHARTS__||[]);   // 有官方圖嘅 ticker
 const TKEY='ss_theme';
@@ -930,6 +932,21 @@ document.querySelectorAll('.chip[data-f]').forEach(b=>{
     b.classList.add('on');FILTER=b.dataset.f;
     localStorage.setItem('ss_filter',FILTER);draw();};
 });
+(function(){
+  var sel=document.getElementById('sssSort');
+  if(!sel)return;
+  var OPTS=[['pattern_count','形態數量'],['score','總分'],
+            ['price','股價'],['change_pct','一日升跌'],
+            ['from_high','距高位'],['rr','風險回報'],
+            ['atr_pct','日波幅'],['ticker','代號']];
+  sel.innerHTML=OPTS.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('');
+  if(!OPTS.some(function(o){return o[0]===SORT.key;}))SORT={key:'pattern_count',dir:-1};
+  sel.value=SORT.key;
+  sel.onchange=function(){
+    SORT={key:sel.value,dir:(sel.value==='ticker'?1:-1)};
+    localStorage.setItem('ss_jp_sort',JSON.stringify(SORT));draw();
+  };
+})();
 document.querySelectorAll('.viewtog button').forEach(b=>{
   b.classList.toggle('on', b.dataset.v===VIEW);
   b.onclick=()=>{
@@ -1035,6 +1052,7 @@ def build():
         '      <button class="chip" data-f="goodrr"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> \u98a8\u96aa\u56de\u5831\u597d</button>\n'
         '      <button class="chip" data-f="fresh">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
         '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
+        '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
         '<button data-v="table">\u8868\u683c</button></div>\n'
