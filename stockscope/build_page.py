@@ -29,6 +29,8 @@ TDX_JS_FILE  = HERE / "tdx_panel.js"
 MPF_JSON = DATA_DIR / "mpf.json"
 MPF_JS_FILE = HERE / "mpf" / "mpf.js"
 MPF_CSS_FILE = HERE / "mpf" / "mpf.css"
+# ── LIST20778「北美地區」板塊指數（moomoo 數據，美股頁區塊）──
+L278_JSON = DATA_DIR / "list20778.json"
 
 
 def _mpf_js() -> str:
@@ -70,6 +72,25 @@ def _load_mpf() -> tuple[str, int, int]:
     except Exception as e:  # noqa: BLE001
         print(f"⚠️ mpf.json 讀取失敗：{e}")
         return "null", 0, 0
+
+
+def _load_l278() -> dict | None:
+    """讀 LIST20778（北美地區）嗰行，畀美股清單當一般股票顯示。
+
+    數據由 moomoo/make_list20778_row.py 產生（同其他股票行同一套
+    形態／評分／共振／OHLC／籌碼流程）。冇檔 → None（美股頁如常）。
+    """
+    if not L278_JSON.exists():
+        print("⚠️ 搵唔到 list20778.json — 美股頁會略過北美地區")
+        return None
+    try:
+        row = json.loads(L278_JSON.read_text(encoding="utf-8"))
+        print(f"✅ LIST20778 北美地區（{row.get('pattern_count', 0)} 個形態 · "
+              f"{row.get('grade', '?')} · {len(json.dumps(row, ensure_ascii=False))/1024:.0f} KB）")
+        return row
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠️ list20778.json 讀取失敗：{e}")
+        return None
 
 
 def _macd_js() -> str:
@@ -1109,6 +1130,15 @@ def build():
         return 1
 
     d = json.loads(DATA.read_text(encoding="utf-8"))
+    # LIST20778（北美地區）—— 併入美股清單，當一般股票顯示
+    l278 = _load_l278()
+    if l278:
+        rows = [r for r in (d.get("rows") or [])
+                if (r.get("ticker") or "") != l278.get("ticker")]
+        rows.append(l278)
+        d["rows"] = rows
+        d["scored"] = len(rows)
+        d["universe"] = len(rows)
     charts = _load_charts()          # set() of tickers that have .webp
     charts_json = json.dumps(sorted(charts), ensure_ascii=False,
                              separators=(",", ":"))

@@ -291,6 +291,34 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
     }
 
 
+def _update_north_america() -> None:
+    """抓 moomoo「北美地區」（LIST20778 / BK20778）板塊指數，寫成 list20778.json。
+
+    呢個係板塊指數（成份股聚合），唔係個股，所以唔加入 universe；
+    由 build_page.py 喺產生網頁時併入美股清單（同一套形態／評分流程）。
+    ⚠ moomoo 可能會擋 runner IP → 任何失敗都唔可以影響主流程。
+    """
+    script = Path(__file__).parent / "moomoo" / "fetch_list20778.py"
+    if not script.exists():
+        print("      ⚠️ 搵唔到 moomoo/fetch_list20778.py，略過北美地區", flush=True)
+        return
+    import subprocess
+    try:
+        r = subprocess.run(
+            [sys.executable, str(script),
+             "--raw", "/tmp/LIST20778.json",
+             "--row", str(OUT / "list20778.json")],
+            capture_output=True, text=True, timeout=240,
+        )
+        for ln in (r.stdout or "").strip().splitlines():
+            print("      " + ln, flush=True)
+        if r.returncode != 0:
+            print("      ⚠️ 北美地區抓取失敗（唔影響主流程）："
+                  + (r.stderr or "").strip()[:200], flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"      ⚠️ 北美地區抓取失敗（唔影響主流程）：{e}", flush=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None,
@@ -402,6 +430,9 @@ def main() -> int:
         encoding="utf-8")
     sz = (OUT / "latest.json").stat().st_size
     print(f"      ✅ latest.json  {sz / 1024:.0f} KB", flush=True)
+
+    # ---- 北美地區（LIST20778）板塊指數：moomoo 數據，畀 build_page 併入美股清單
+    _update_north_america()
 
     (HIST / f"{today}.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
