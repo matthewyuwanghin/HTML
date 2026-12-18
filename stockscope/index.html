@@ -1444,13 +1444,15 @@ function filtered(){
     if(typeof x==='string')return x.localeCompare(y)*d;
     return (x-y)*d;
   });
-  // 硬性置頂：ACWI、LIST20778 一定頭兩位（一定展示，唔受篩選／搜尋／排序影響）
+  // 硬性置頂：ACWI、LIST20778 一定頭兩位（冇搜尋／冇篩選時先置頂）
   const PIN=['ACWI','LIST20778'];
+  if(Q) return arr;                       // 搵緊嘢 → 淨係出搜索結果（ACWI／LIST20778 唔出）
   const ALL=DATA.rows||[];
   const byT={}; for(const r of ALL) byT[r.ticker]=r;
   const pin=PIN.map(t=>byT[t]).filter(Boolean);
   const rest=arr.filter(r=>PIN.indexOf(r.ticker)<0);
   return pin.concat(rest);
+
 }
 // 形態名 → 分類（用嚟上色）
 var PGRP = {
