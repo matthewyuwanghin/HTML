@@ -519,10 +519,11 @@ const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
 
 const SCACHE=new Map();
-function sparkSvg(ohlc, big){
+function sparkSvg(ohlc, big, wide){
+  if(wide)big=true;   // wide = 同官方圖同一個比例
   if(!ohlc||!ohlc.c||ohlc.c.length<3)
     return '<span class="sp-empty">\u2014</span>';
-  const WD=big?240:92, HT=big?66:34;
+  const WD=wide?466:(big?240:92), HT=wide?219:(big?66:34);
   const k=WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
   if(SCACHE.has(k))return SCACHE.get(k);
 
@@ -597,8 +598,11 @@ function sparkSvg(ohlc, big){
   const lx=X(n-1).toFixed(1), ly=y(C[nAll-1]).toFixed(1);
   g+='<circle cx="'+lx+'" cy="'+ly+'" r="'+(big?'2.6':'1.6')+'" fill="#5b8def"/>';
 
-  const svg='<svg class="'+(big?'spark-lg':'spark')+'" viewBox="0 0 '+WD+' '+HT+
-    '" width="'+WD+'" height="'+HT+'" preserveAspectRatio="none">'+g+'</svg>';
+  const svg= wide
+    ? '<svg class="spark-lg" viewBox="0 0 '+WD+' '+HT+'" '+
+      'style="width:100%;height:auto;display:block" xmlns="http://www.w3.org/2000/svg">'+g+'</svg>'
+    : '<svg class="'+(big?'spark-lg':'spark')+'" viewBox="0 0 '+WD+' '+HT+
+      '" width="'+WD+'" height="'+HT+'" preserveAspectRatio="none">'+g+'</svg>';
   SCACHE.set(k,svg);return svg;
 }
 function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--amber)':'var(--red)'}
@@ -612,17 +616,21 @@ function filtered(){
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
-  else if(FILTER==='goodrr')o=o.filter(r=>r.rr!=null&&r.rr>=1.5&&(r.liq==='great'||r.liq==='ok'));
-  else if(FILTER==='fresh')o=o.filter(r=>r.ds!=null&&r.ds<=5&&(r.liq==='great'||r.liq==='ok'));
-  else if(FILTER==='safe')o=o.filter(r=>(r.flags||[]).length===0&&(r.liq==='great'||r.liq==='ok'));
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
-  return [...o].sort((a,b)=>{
+  const arr=[...o].sort((a,b)=>{
     let x=a[k],y=b[k];
     if(x==null)return 1;if(y==null)return -1;
     if(typeof x==='string')return x.localeCompare(y)*d;
     return (x-y)*d;
   });
+  // 硬性置頂：ACWI、LIST20778 一定頭兩位（一定展示，唔受篩選／搜尋／排序影響）
+  const PIN=['ACWI','LIST20778'];
+  const ALL=DATA.rows||[];
+  const byT={}; for(const r of ALL) byT[r.ticker]=r;
+  const pin=PIN.map(t=>byT[t]).filter(Boolean);
+  const rest=arr.filter(r=>PIN.indexOf(r.ticker)<0);
+  return pin.concat(rest);
 }
 // 形態名 → 分類（用嚟上色）
 var PGRP = {
@@ -904,7 +912,7 @@ function drawCards(rows){
     }else{
       // 冇抓到官方圖 → fallback 用自繪
       h+='<div style="background:#fff;border-radius:6px;padding:4px">'+
-         sparkSvg(r.ohlc,true)+'</div>'+
+         sparkSvg(r.ohlc,true,true)+'</div>'+
          '<div class="fvmw"><div class="fvml"><span><i class="m"></i>MACD</span>'+
          '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span></div>'+
          macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
@@ -1189,9 +1197,6 @@ def build():
         '      <button class="chip" data-f="65">65 分以上</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
-        '      <button class="chip" data-f="goodrr"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> \u98a8\u96aa\u56de\u5831\u597d</button>\n'
-        '      <button class="chip" data-f="fresh">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
-        '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
