@@ -522,9 +522,10 @@ const SCACHE=new Map();
 function sparkSvg(ohlc, big, wide){
   if(wide)big=true;   // wide = 同官方圖同一個比例
   if(!ohlc||!ohlc.c||ohlc.c.length<3)
-    return '<span class="sp-empty">\u2014</span>';
+    return '<span class="sp-empty">—</span>';
   const WD=wide?466:(big?240:92), HT=wide?219:(big?66:34);
-  const k=WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
+  const MR=wide?50:0, PW=WD-MR;          // MR = 右側價格軸闊度
+  const k=(wide?'w':'')+WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
   if(SCACHE.has(k))return SCACHE.get(k);
 
   // 大圖用最近 90 根（每根 ~2.6px，睇得清楚）；細圖用全部
@@ -541,8 +542,8 @@ function sparkSvg(ohlc, big, wide){
   const span=(hi-lo)||1;
   const padT=big?4:2, padB=big?4:2;
   const y=v=>padT+((hi-v)/span)*(HT-padT-padB);
-  const X=x=>4+((WD-8)/n)*(x+0.5);   // 每根中心
-  const bw=Math.max(1.4,((WD-8)/n)*0.68);
+  const X=x=>4+((PW-8)/n)*(x+0.5);   // 每根中心
+  const bw=Math.max(1.4,((PW-8)/n)*0.68);
 
   let g='';
 
@@ -550,8 +551,24 @@ function sparkSvg(ohlc, big, wide){
   if(big){
     for(let q=1;q<=3;q++){
       const yy=(padT+(HT-padT-padB)*(q/4)).toFixed(1);
-      g+='<line x1="0" y1="'+yy+'" x2="'+WD+'" y2="'+yy+'" stroke="#1e293b" stroke-width=".7"/>';
+      g+='<line x1="0" y1="'+yy+'" x2="'+PW+'" y2="'+yy+'" stroke="#1e293b" stroke-width=".7"/>';
     }
+  }
+
+  // 右側價格軸（wide 先有 —— 官方圖本身就係咁）
+  if(wide){
+    const fmt=v=>v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2);
+    for(let q=0;q<=4;q++){
+      const val=hi-(hi-lo)*(q/4), yy=y(val).toFixed(1);
+      g+='<line x1="0" y1="'+yy+'" x2="'+PW+'" y2="'+yy+'" stroke="#1e293b" stroke-width=".7"/>';
+      g+='<text x="'+(PW+6)+'" y="'+(+yy+3.5).toFixed(1)+'" fill="#64748b" font-size="10" '+
+         'font-family="ui-monospace,Menlo,monospace">'+fmt(val)+'</text>';
+    }
+    const lastO=O&&O[nAll-1]!=null?O[nAll-1]:C[nAll-1], lc=C[nAll-1], ly=y(lc).toFixed(1);
+    g+='<rect x="'+(PW+2)+'" y="'+(+ly-9)+'" width="'+(MR-8)+'" height="18" rx="3" fill="'+
+       (lc>=lastO?'#22c55e':'#ef4444')+'"/>';
+    g+='<text x="'+(PW+6)+'" y="'+(+ly+4)+'" fill="#fff" font-size="10" font-weight="700" '+
+       'font-family="ui-monospace,Menlo,monospace">'+fmt(lc)+'</text>';
   }
 
   // K 線
@@ -595,8 +612,8 @@ function sparkSvg(ohlc, big, wide){
      'stroke-width="'+(big?'1.5':'1.1')+'" opacity=".95" stroke-linejoin="round"/>';
 
   // 最後一點
-  const lx=X(n-1).toFixed(1), ly=y(C[nAll-1]).toFixed(1);
-  g+='<circle cx="'+lx+'" cy="'+ly+'" r="'+(big?'2.6':'1.6')+'" fill="#5b8def"/>';
+  const lx=X(n-1).toFixed(1), ly2=y(C[nAll-1]).toFixed(1);
+  g+='<circle cx="'+lx+'" cy="'+ly2+'" r="'+(big?'2.6':'1.6')+'" fill="#5b8def"/>';
 
   const svg= wide
     ? '<svg class="spark-lg" viewBox="0 0 '+WD+' '+HT+'" '+
