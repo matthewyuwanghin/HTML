@@ -240,33 +240,17 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
 
     tickers = [r["ticker"] for r in rows if r.get("ticker")]
 
-    # 今日已經抓過嘅圖唔重抓（同日 manual re-run 慳返 ~2 分鐘）
-    # ⚠ 唔好用檔案 mtime 判斷 — git checkout 會將所有檔案 mtime 重置做
-    #   checkout 時間；改用 repo 入面 charts/index.json 嘅 generated 日期。
-    prev_set: set[str] = set()
-    idx = CHARTS_DIR / "index.json"
-    if idx.exists():
-        try:
-            prev = json.loads(idx.read_text(encoding="utf-8"))
-            if str(prev.get("generated", ""))[:10] == hkt_now()[:10]:
-                prev_set = set(prev.get("tickers") or [])
-        except Exception:
-            prev_set = set()
-    fresh = {t for t in tickers
-             if t in prev_set and (CHARTS_DIR / f"{t}.webp").exists()}
-    todo = [t for t in tickers if t not in fresh]
-    if fresh:
-        print(f"      ⏭️  {len(fresh)} 張今日已抓，跳過；淨抓 {len(todo)} 張",
-              flush=True)
-    print(f"      ⬇️  抓 Finviz 官方圖（{len(todo)} 隻，{workers} 線程）…",
+    # ⚠ 每次 run 都重新抓全部 Finviz 圖（用戶要求圖每次更新，唔好跳過；
+    #   Finviz 圖每日多一支蠟燭，同日 re-run 都要攞最新嗰張）
+    print(f"      ⬇️  抓 Finviz 官方圖（{len(tickers)} 隻，{workers} 線程）…",
           flush=True)
 
     t0 = time.time()
     raw = finviz.fetch_many(
-        todo, workers=workers,
+        tickers, workers=workers,
         progress=lambda d, t, ok: print(f"          {d}/{t}  成功 {ok}",
                                         flush=True),
-    ) if todo else {}
+    )
     got = {t: v for t, v in raw.items() if v}
     miss = sorted(t for t, v in raw.items() if not v)
     el = time.time() - t0
@@ -285,7 +269,7 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
     miss = sorted(set(miss))
 
     # 清理唔再喺 universe 嘅舊圖
-    valid = (set(got) - set(miss)) | fresh
+    valid = set(got) - set(miss)
     for old in CHARTS_DIR.glob("*.webp"):
         if old.stem not in valid:
             try:
@@ -293,7 +277,7 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
             except Exception:
                 pass
 
-    print(f"      ✅ {len(valid)}/{len(tickers)} 張  用咗 {el:.0f}s  "
+    print(f"      ✅ {len(got)}/{len(tickers)} 張  用咗 {el:.0f}s  "
           f"{n_bytes / 1024 / 1024:.1f} MB", flush=True)
     if miss:
         print(f"      ⚠️ 抓唔到：{', '.join(miss[:12])}"
