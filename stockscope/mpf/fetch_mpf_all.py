@@ -177,6 +177,25 @@ def fetch_info() -> list[dict]:
     return out
 
 
+def _prev_info() -> list[dict]:
+    """資訊表抓唔到時（MPFA 對 runner IP 間中 timeout），用 repo 入面
+    舊 mpf.json 嘅基金做底 — 欄位同 fetch_info() 產出一致。
+    只供 scope=mpf3 用（舊檔淨係 3 間），scope=all 唔好用，會縮水。"""
+    if not OUT_FILE.exists():
+        return []
+    try:
+        prev = json.loads(OUT_FILE.read_text(encoding="utf-8")).get("funds", [])
+    except Exception:  # noqa: BLE001
+        return []
+    keys = ("scheme", "name", "provider", "asset_class_full", "asset",
+            "launch", "size_mhkd", "risk_level", "fer", "calendar_returns")
+    out = []
+    for f in prev:
+        if f.get("scheme") and f.get("name"):
+            out.append({k: f.get(k) for k in keys})
+    return out
+
+
 def monthly_links(limit: int = 1) -> list[tuple[str, str]]:
     """由 MPFA 每月價格頁搵最近 limit 個 consolidated_list 檔案"""
     r = _get_retry(MONTHLY_PAGE)
@@ -233,14 +252,9 @@ def main() -> int:
     args = ap.parse_args()
 
     t0 = time.time()
-    print("[1/3] 積金局基金資訊表 …", flush=True)
-    info = fetch_info()
-    print(f"      ✅ {len(info)} 隻基金", flush=True)
-
-    print(f"[2/3] 每月單位價格（最近 {args.months} 期）…", flush=True)
+    print("[1/3] 積金局基金資訊表 + [2/3] 每月單位價格（並行抓取）…", flush=True)
     nav_latest: dict[tuple[str, str], float] = {}
     nav_hist: dict[tuple[str, str], list] = {}
-    links = monthly_links(args.months)
 
     def _one(lt: tuple[str, str]) -> tuple[str, dict]:
         link, tag = lt
@@ -251,8 +265,18 @@ def main() -> int:
                   file=sys.stderr, flush=True)
             return tag, {}
 
-    # 12 個 XLS 並行下載（ex.map 保證順序，nav_latest 仍係最新一期）
-    with cf.ThreadPoolExecutor(max_workers=6) as ex:
+    info_fallback = False
+    # 資訊表喺 background 抓；12 個月價格同時並行下載（ex.map 保證順序，
+    # nav_latest 仍係最新一期）。資訊表 timeout 都唔使等埋月份先知結果，
+    # 抓唔到就用 repo 入面舊 mpf.json 做底（只限 mpf3）。
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        info_fut = ex.submit(fetch_info)
+        try:
+            links = monthly_links(args.months)
+        except Exception as e:  # noqa: BLE001
+            print(f"      ⚠️ 每月價格頁抓唔到（{type(e).__name__}）"
+                  f"— 淨用資訊表 + rich 數據", file=sys.stderr, flush=True)
+            links = []
         for tag, m in ex.map(_one, links):
             if not m:
                 continue
@@ -260,6 +284,17 @@ def main() -> int:
             for k, v in m.items():
                 nav_hist.setdefault(k, []).append((tag, v))
             nav_latest = m          # 最後（最新）一期覆蓋
+        try:
+            info = info_fut.result()
+            print(f"      ✅ 資訊表 {len(info)} 隻基金", flush=True)
+        except Exception as e:  # noqa: BLE001
+            info = _prev_info() if args.scope == "mpf3" else []
+            if not info:
+                raise
+            info_fallback = True
+            print(f"      ⚠️ 資訊表抓唔到（{type(e).__name__}）— 用舊 mpf.json "
+                  f"{len(info)} 隻做底，照常合併 rich + 每月價格",
+                  file=sys.stderr, flush=True)
 
     print("[3/3] 合併 + 寫檔 …", flush=True)
     # 宏利/永明嘅每日 history + tech（若存在）
@@ -326,6 +361,9 @@ def main() -> int:
             return any(k in str(p or "") for k in allow)
 
         funds = [f for f in funds if _in(f.get("provider"))]
+        if info_fallback:
+            funds = [f for f in funds
+                     if "BCT" not in str(f.get("provider") or "")]
         n_before = len(funds)
         try:
             from fetch_bct import build_funds
