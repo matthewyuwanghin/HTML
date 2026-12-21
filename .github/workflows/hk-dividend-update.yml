@@ -41,5 +41,12 @@ jobs:
             echo "No changes to commit."
           else
             git commit -m "Auto-update full HKEX securities directory - $(date -u '+%Y-%m-%d %H:%M UTC')"
-            git push
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              if git push; then echo "✅ 已推送（第 $i 次嘗試）"; ok=1; break; fi
+              echo "⚠️ 第 $i 次 push 被拒 — 同步遠端再試"
+              git pull --rebase --autostash origin main || { git rebase --abort 2>/dev/null || true; git pull --no-rebase origin main || true; }
+              sleep 15
+            done
+            [ "$ok" = 1 ] || { echo "::error::push 6 次都失敗，請檢查 repo"; exit 1; }
           fi
