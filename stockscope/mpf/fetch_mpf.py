@@ -274,7 +274,7 @@ def fetch_sunlife(schemes: list[str], history_days: int = 0) -> list[dict]:
                                                "sqlParams": [day.isoformat(), scheme]},
                                    tries=2, timeout=45)
 
-            with cf.ThreadPoolExecutor(max_workers=5) as ex:
+            with cf.ThreadPoolExecutor(max_workers=10) as ex:
                 for rows in ex.map(q, days):
                     if not rows:
                         continue

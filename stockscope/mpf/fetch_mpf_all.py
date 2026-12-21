@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import datetime as dt
 import io
 import json
@@ -50,7 +51,28 @@ INFO_URL = "https://mfp.mpfa.org.hk/tch/mpp_download_excel.jsp"
 MONTHLY_PAGE = ("https://www.mpfa.org.hk/info-centre/fund-information/"
                 "monthly-fund-price/monthly-unit-prices-of-mpf-constituent-funds")
 
-UA = {"impersonate": "chrome120", "timeout": 90}
+UA = {"impersonate": "chrome120", "timeout": 25}
+
+
+def _get_retry(url: str, tries: int = 3):
+    """GET + retry — MPFA 間中會 timeout（runner 網絡），唔好一次唔得就放棄。
+
+    timeout 25 秒（檔案細，正常 1–4 秒回），最多試 3 次，間隔 5 / 10 秒。
+    """
+    last: Exception | None = None
+    for i in range(tries):
+        try:
+            r = cffi.get(url, **UA)
+            r.raise_for_status()
+            return r
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < tries - 1:
+                print(f"      ⚠️ {url.rsplit('/', 1)[-1]} 第 {i + 1} 次失敗"
+                      f"（{type(e).__name__}），等 {5 * (i + 1)} 秒再試…",
+                      file=sys.stderr, flush=True)
+                time.sleep(5 * (i + 1))
+    raise last  # type: ignore[misc]
 
 # 兩個來源有用唔同寫法：MPFA 資訊表用「滙」(U+6ED9)，月度價格用「匯」(U+532F)
 _CHAR_FIX = {
@@ -125,8 +147,7 @@ def _split_class(name) -> tuple[str, str]:
 
 def fetch_info() -> list[dict]:
     """積金局基金資訊表 → 453 隻"""
-    r = cffi.get(INFO_URL, **UA)
-    r.raise_for_status()
+    r = _get_retry(INFO_URL)
     wb = openpyxl.load_workbook(io.BytesIO(r.content), read_only=True, data_only=True)
     ws = wb[wb.sheetnames[0]]
     rows = list(ws.iter_rows(values_only=True))
@@ -158,8 +179,7 @@ def fetch_info() -> list[dict]:
 
 def monthly_links(limit: int = 1) -> list[tuple[str, str]]:
     """由 MPFA 每月價格頁搵最近 limit 個 consolidated_list 檔案"""
-    r = cffi.get(MONTHLY_PAGE, **UA)
-    r.raise_for_status()
+    r = _get_retry(MONTHLY_PAGE)
     links = sorted(set(re.findall(r'href="([^"]*consolidated_list_for_[^"]+\.xls)"',
                                   r.text)))
 
@@ -185,8 +205,7 @@ def fetch_month(link: str) -> dict[tuple[str, str], float]:
     ⚠️ 一定要用 (計劃, 基金) 做 key —— 好多基金唔同計劃同名
     （例如「65歲後基金」幾乎每間受託人都有），淨用名字會互相覆蓋。
     """
-    r = cffi.get(link, **UA)
-    r.raise_for_status()
+    r = _get_retry(link)
     df = pd.read_excel(io.BytesIO(r.content), header=None, skiprows=7)
     df = df.ffill()
     zh = df[df[2].astype(str).str.contains(r"[一-鿿]", na=False)]
@@ -221,12 +240,26 @@ def main() -> int:
     print(f"[2/3] 每月單位價格（最近 {args.months} 期）…", flush=True)
     nav_latest: dict[tuple[str, str], float] = {}
     nav_hist: dict[tuple[str, str], list] = {}
-    for link, tag in monthly_links(args.months):
-        m = fetch_month(link)
-        print(f"      ✅ {tag}: {len(m)} 隻", flush=True)
-        for k, v in m.items():
-            nav_hist.setdefault(k, []).append((tag, v))
-        nav_latest = m          # 最後（最新）一期覆蓋
+    links = monthly_links(args.months)
+
+    def _one(lt: tuple[str, str]) -> tuple[str, dict]:
+        link, tag = lt
+        try:
+            return tag, fetch_month(link)
+        except Exception as e:  # noqa: BLE001
+            print(f"      ⚠️ {tag} 抓唔到（{type(e).__name__}）— 跳過此月",
+                  file=sys.stderr, flush=True)
+            return tag, {}
+
+    # 12 個 XLS 並行下載（ex.map 保證順序，nav_latest 仍係最新一期）
+    with cf.ThreadPoolExecutor(max_workers=6) as ex:
+        for tag, m in ex.map(_one, links):
+            if not m:
+                continue
+            print(f"      ✅ {tag}: {len(m)} 隻", flush=True)
+            for k, v in m.items():
+                nav_hist.setdefault(k, []).append((tag, v))
+            nav_latest = m          # 最後（最新）一期覆蓋
 
     print("[3/3] 合併 + 寫檔 …", flush=True)
     # 宏利/永明嘅每日 history + tech（若存在）
