@@ -299,9 +299,14 @@ def main() -> int:
     print("[3/3] 合併 + 寫檔 …", flush=True)
     # 宏利/永明嘅每日 history + tech（若存在）
     rich_by_key: dict[tuple[str, str], list[dict]] = {}
+    rich_funds: list[dict] = []
+    rich_generated = ""
     if not args.no_rich and RICH_FILE.exists():
         try:
-            for f in json.loads(RICH_FILE.read_text(encoding="utf-8")).get("funds", []):
+            _rich_doc = json.loads(RICH_FILE.read_text(encoding="utf-8"))
+            rich_funds = _rich_doc.get("funds", [])
+            rich_generated = str(_rich_doc.get("generated", ""))
+            for f in rich_funds:
                 base, _cls = _split_class(f.get("name"))
                 rich_by_key.setdefault((_pkey(f.get("provider")), _norm(base)), []).append(f)
             n = sum(len(v) for v in rich_by_key.values())
@@ -366,8 +371,28 @@ def main() -> int:
                      if "BCT" not in str(f.get("provider") or "")]
         n_before = len(funds)
         try:
-            from fetch_bct import build_funds
-            bct = build_funds(args.history, not args.no_tech, verbose=False)
+            # rich 入面嘅 BCT（fetch_mpf.py 啱啱抓完，形狀同 build_funds 一致，
+            # 差嘅欄位由下面補充迴圈填返）— 夠新先 reuse，慳返 ~21 秒；
+            # rich 太舊 / 冇 rich 就照舊即時抓 BCT 官網。
+            bct: list[dict] = []
+            bct_src = "官網即時抓取"
+            if rich_funds and not args.no_rich:
+                try:
+                    _gen = dt.datetime.strptime(
+                        rich_generated, "%Y-%m-%d %H:%M HKT").replace(
+                        tzinfo=dt.timezone(dt.timedelta(hours=8)))
+                    _age = (dt.datetime.now(
+                        dt.timezone(dt.timedelta(hours=8))) - _gen).total_seconds()
+                except Exception:  # noqa: BLE001
+                    _age = 1e9
+                if _age < 3 * 3600:
+                    bct = [dict(f) for f in rich_funds
+                           if "BCT" in str(f.get("provider") or "")]
+                    if bct:
+                        bct_src = "reuse rich"
+            if not bct:
+                from fetch_bct import build_funds
+                bct = build_funds(args.history, not args.no_tech, verbose=False)
             # 用積金局官方「曆年回報 / 推出日期 / 風險級別 / 開支比率」補 BCT
             # （BCT 官網 servlet 唔出呢啲，但積金局基金資訊表有齊）
             def _nkey(x):
@@ -402,7 +427,7 @@ def main() -> int:
                 for k in ("launch", "risk_level", "fer", "size_mhkd"):
                     if f.get(k) in (None, "") and d.get(k) not in (None, ""):
                         f[k] = d[k]
-            print(f"      ✅ BCT 官網 {len(bct)} 隻 + 積金局曆年回報 {n_cal} 隻", flush=True)
+            print(f"      ✅ BCT（{bct_src}）{len(bct)} 隻 + 積金局曆年回報 {n_cal} 隻", flush=True)
             funds += bct
         except Exception as e:  # noqa: BLE001
             print(f"      ⚠️ BCT 抓取失敗：{e}", file=sys.stderr)
