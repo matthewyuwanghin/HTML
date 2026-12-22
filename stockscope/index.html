@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-HK" data-theme="dark">
+<html lang="zh-HK" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1312,9 +1312,9 @@ const $=s=>document.querySelector(s);
 let DATA=null,FILTER=localStorage.getItem('ss_filter')||'10p',SORT=(function(){try{var s=JSON.parse(localStorage.getItem('ss_sort'));if(s&&s.key&&isFinite(s.dir))return s;}catch(e){}return {key:'pattern_count',dir:-1};})(),Q='';
 let VIEW=localStorage.getItem('ss_view')||'cards';
 let CHARTS=new Set(window.__CHARTS__||[]);   // 有官方圖嘅 ticker
-const TKEY='ss_theme';
+const TKEY='ss_theme_v2';  // v2: default 改白色（舊 ss_theme 嘅 dark 唔再讀，避免現存用戶被舊 default 鎖死）
 const setTheme=t=>{document.documentElement.dataset.theme=t;localStorage.setItem(TKEY,t)};
-setTheme(localStorage.getItem(TKEY)||'dark');
+setTheme(localStorage.getItem(TKEY)||'light');
 if($('#theme'))$('#theme').onclick=()=>setTheme(
   document.documentElement.dataset.theme==='dark'?'light':'dark');
 const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
