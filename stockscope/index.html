@@ -619,6 +619,7 @@ font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
       <button class="chip" data-f="etf">ETF</button>
       <button class="chip" data-f="80">80 分以上</button>
       <button class="chip" data-f="65">65 分以上</button>
+      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>
       <button class="chip" data-f="20p">20+ 形態</button>
       <button class="chip" data-f="tradeable">✅ 買得到</button>
       <select id="sssSort" title="排序" style="margin-left:auto"></select>
@@ -1863,6 +1864,7 @@ function filtered(){
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
   else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
   else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
+  else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');

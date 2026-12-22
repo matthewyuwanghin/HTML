@@ -873,6 +873,7 @@ function filtered(){
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
   else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
   else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
+  else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
@@ -1397,6 +1398,7 @@ def build():
         '      <button class="chip" data-f="etf">ETF</button>\n'
         '      <button class="chip" data-f="80">80 分以上</button>\n'
         '      <button class="chip" data-f="65">65 分以上</button>\n'
+        '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
         '      <button class="chip" data-f="fresh" title="5 個交易日內創過 60 日新高">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
