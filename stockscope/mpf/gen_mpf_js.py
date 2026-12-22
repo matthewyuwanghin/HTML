@@ -751,6 +751,38 @@ JS = r"""(function () {
     if (f && f.risk_level != null) { if (f.risk_level >= 6) rk -= 4; else if (f.risk_level <= 2) rk += 6; }
     return { tr: cl(tr), mo: cl(mo), rk: cl(rk) };
   }
+
+
+  var _mfSigStats = null;
+  function mfSigStats() {
+    if (_mfSigStats === null) { try { _mfSigStats = (window.__SIGSTATS__ && window.__SIGSTATS__.mpf) || null; } catch (e) { _mfSigStats = null; } }
+    return _mfSigStats;
+  }
+  function mfStWin(st) { return st && st.win10 != null ? ' · 歷史10日升 ' + Math.round(st.win10) + '%（n=' + st.n10 + '）' : ''; }
+  function mfWByLift(w, st, base) {
+    if (!st || !st.n10 || st.n10 < 80) return w;
+    var lift = st.win10 - ((base && base.win10 != null) ? base.win10 : 50);
+    var adj = lift >= 5 ? 2 : lift >= 2 ? 1 : lift <= -5 ? -2 : lift <= -2 ? -1 : 0;
+    return Math.max(1, Math.min(9, w + adj));
+  }
+  function mfMacdCross(t) {
+    if (!t || !t.m || !t.sg || !t.m.length) return null;
+    var n = t.m.length, prev = null;
+    for (var i = 1; i < n; i++) {
+      if (t.m[i] == null || t.sg[i] == null || t.m[i - 1] == null || t.sg[i - 1] == null) continue;
+      var cur = t.m[i] >= t.sg[i] ? 'up' : 'dn', prv = t.m[i - 1] >= t.sg[i - 1] ? 'up' : 'dn';
+      if (cur !== prv) prev = { dir: cur, ago: n - 1 - i };
+    }
+    return prev;
+  }
+  function mfSigDir(nm) {
+    var n = String(nm || '');
+    var bear = ['跌穿', '空頭', '偏空', '負回報', '高波幅', '深度回撤', '破位', '死叉'];
+    for (var i = 0; i < bear.length; i++) if (n.indexOf(bear[i]) >= 0) return -1;
+    var bull = ['站上', '多頭', '偏多', '正回報', '近 250 日高位', '低波幅', '金叉', '走強'];
+    for (var j = 0; j < bull.length; j++) if (n.indexOf(bull[j]) >= 0) return 1;
+    return 0;
+  }
   function aiPanel(t, f) {
     var pos = [], neg = [], lbl = '', col = '#94a3b8', scTxt = '';
     var cr = (f && f.cum_return) || {};
@@ -807,6 +839,7 @@ JS = r"""(function () {
       if (t.mchg != null && Math.abs(t.mchg) >= 5) (t.mchg > 0 ? P : N)('今個月 ' + pctTxt(t.mchg, 1), 4);
       if (t.from_hi != null && t.from_hi <= -15) N('距最接近高位 ' + pctTxt(t.from_hi, 1), 5);
       if (t.vol != null && t.vol >= 25) N('年波幅 ' + Math.round(t.vol) + '%，上落好大', 6);
+      if (t.r12 != null && t.vol != null && t.vol > 2 && t.r12 / t.vol >= 0.7) P('回報/波幅比 ' + (t.r12 / t.vol).toFixed(1) + '，算抵值博', 4);
     } else {
       var b1 = cr['1Y'], b3 = cr['3Y'];
       if (b1 != null) {
@@ -818,6 +851,21 @@ JS = r"""(function () {
       }
       if (b1 != null) (b1 >= 0 ? P : N)('近 1 年回報 ' + pctTxt(b1, 1), b1 >= 20 || b1 < 0 ? 8 : 5);
       if (b3 != null) (b3 >= 0 ? P : N)('近 3 年回報 ' + pctTxt(b3, 1), b3 >= 0 ? 5 : 6);
+    }
+    if (t && t.from_hi != null && t.from_hi >= -2) P('貼近最高位 ' + pctTxt(t.from_hi, 1), 4);
+    if (t && !t.monthly) {
+      var _mcx = mfMacdCross(t);
+      if (_mcx && _mcx.ago <= 10) {
+        var _mss = mfSigStats(), _msg = _mss && _mss.signals, _mbs = _mss && _mss.baseline;
+        if (_mcx.dir === 'up') { var _mst = _msg && _msg.macd_up; P('MACD 剛金叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst), mfWByLift(6, _mst, _mbs)); }
+        else { var _mst2 = _msg && _msg.macd_dn; N('MACD 剛死叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst2), mfWByLift(6, _mst2, _mbs)); }
+      }
+    }
+    var _cal = (f && f.calendar_returns) || {}, _yrs = [], _posY = 0;
+    Object.keys(_cal).forEach(function (k) { if (/^\d{4}$/.test(k) && _cal[k] != null && isFinite(_cal[k])) { _yrs.push(k); if (_cal[k] > 0) _posY++; } });
+    if (_yrs.length >= 4) {
+      if (_posY >= 4) P('過去 ' + _yrs.length + ' 年有 ' + _posY + ' 年正回報，幾穩定', 5);
+      else if (_posY <= 1) N('過去 ' + _yrs.length + ' 年僅 ' + _posY + ' 年正回報，好飄忽', 5);
     }
     if (f && f.fer != null) {
       if (f.fer >= 2) N('開支比 ' + num(f.fer, 2) + '% 偏貴，長期蝕回報', 6);
@@ -851,14 +899,29 @@ JS = r"""(function () {
          '<span class="ai-v" style="color:' + col + '">' + esc(lbl) + '</span>' +
          '<span class="ai-sc">' + esc(scTxt) + '</span></div>';
     h += '<div class="ai-sub">' + subItem('趨勢', subs.tr) + subItem('動能', subs.mo) + subItem('抗風險', subs.rk) + '</div>';
+    var _sigs = (t && !t.monthly && t.sigs) || [], _sp = [], _sn = [];
+    _sigs.forEach(function (sg) {
+      var _d = mfSigDir(sg[0]);
+      if (_d > 0 && _sp.length < 2) _sp.push(sg[0]);
+      else if (_d < 0 && _sn.length < 2) _sn.push(sg[0]);
+    });
+    if (_sp.length || _sn.length) {
+      h += '<div class="ai-pat"><b>技術訊號</b>';
+      _sp.forEach(function (x) { h += '<span class="pchip">▲ ' + esc(x) + '</span>'; });
+      _sn.forEach(function (x) { h += '<span class="pchip dn">▼ ' + esc(x) + '</span>'; });
+      h += '</div>';
+    }
+
     h += '<div class="ai-cols"><div class="ai-col"><div class="ai-col-h ai-col-p">▲ 利好</div>';
     h += pos2.length ? pos2.map(function (x) { return '<div>· ' + x + '</div>'; }).join('') : '<div>—</div>';
     h += '</div><div class="ai-col"><div class="ai-col-h ai-col-n">▼ 利淡</div>';
     h += neg2.length ? neg2.map(function (x) { return '<div>· ' + x + '</div>'; }).join('') : '<div>—</div>';
     h += '</div></div>';
     var metas = [];
-    if (t && !t.monthly && t.stop && t.t1 && f.nav && t.stop < f.nav)
-      metas.push('入場距離：止蝕 <b>' + pctTxt((t.stop / f.nav - 1) * 100, 1) + '</b> · 目標1 <b>' + pctTxt((t.t1 / f.nav - 1) * 100, 1) + '</b>' + (t.rr != null ? ' · 風報比 1:' + (+t.rr).toFixed(1) : ''));
+    if (t && !t.monthly && t.stop && t.t1 && f.nav && t.stop < f.nav) {
+      var _sdmp = (1 - t.stop / f.nav) * 100;
+      metas.push('入場距離：止蝕 <b>' + pctTxt((t.stop / f.nav - 1) * 100, 1) + '</b> · 目標1 <b>' + pctTxt((t.t1 / f.nav - 1) * 100, 1) + '</b>' + (t.rr != null ? ' · 風報比 1:' + (+t.rr).toFixed(1) : '') + (_sdmp > 0 ? ' · 每 1% 風險倉位 ≤' + Math.min(100, Math.round(100 / _sdmp)) + '%' : ''));
+    }
     if (info && info.total >= 5)
       metas.push('同類排名 <b>第 ' + info.rank + ' / ' + info.total + '</b>（' + esc(info.group) + ' · 按近 1 年回報）');
     if (f && f.size_mhkd != null)

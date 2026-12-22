@@ -196,6 +196,104 @@ def _ohlc(df, n: int = 160) -> dict | None:
         return None
 
 
+
+def _streak(cond):
+    n = 0
+    for x in reversed(cond):
+        if x:
+            n += 1
+        else:
+            break
+    return n
+
+
+def _cross_ago(a, b):
+    """a 由下穿上 b 最後一次距今幾多 bar"""
+    ago = None
+    for i in range(1, len(a)):
+        if a[i] is None or b[i] is None or a[i - 1] is None or b[i - 1] is None:
+            continue
+        if a[i - 1] < b[i - 1] and a[i] >= b[i]:
+            ago = len(a) - 1 - i
+    return ago
+
+
+def _pattern_seed_age(name, cr):
+    """首次追蹤到個形態時，用現有指標估大概出現咗幾耐（之後靠逐日 state 追蹤）"""
+    o = cr.get("ohlc") or {}
+    c = o.get("c") or []
+    try:
+        if name == "MACD Crossover" and o.get("m") and o.get("sg"):
+            v = _cross_ago(o["m"], o["sg"])
+            return v if v is not None else 0
+        if name == "Golden Cross" and o.get("s50") and o.get("s200"):
+            v = _cross_ago(o["s50"], o["s200"])
+            return v if v is not None else 0
+        if name == "52-Week High Breakout":
+            ds = cr.get("ds")
+            return int(ds) if ds is not None else 0
+        if name == "Above 20 MA" and o.get("s20"):
+            return _streak([cv is not None and sv is not None and cv > sv
+                            for cv, sv in zip(c, o["s20"])])
+        if name == "Above 50 MA" and o.get("s50"):
+            return _streak([cv is not None and sv is not None and cv > sv
+                            for cv, sv in zip(c, o["s50"])])
+        if name == "Price Above MAs" and o.get("s20") and o.get("s50"):
+            return _streak([cv is not None and a is not None and b is not None
+                            and cv > a and cv > b
+                            for cv, a, b in zip(c, o["s20"], o["s50"])])
+    except Exception:
+        return 0
+    return 0
+
+
+def _update_pattern_state(payload_rows, today):
+    """逐日追蹤每個形態首次出現日期（pattern_state.json 存喺 data/，workflow 會 commit）。
+
+    每行加 pattern_since = {形態名: 距今幾多日（曆日）}；形態消失一日即 reset。
+    """
+    import datetime as _dt
+    state_path = OUT / "pattern_state.json"
+    prev = {}
+    try:
+        if state_path.exists():
+            prev = (json.loads(state_path.read_text(encoding="utf-8")) or {}).get("tickers") or {}
+    except Exception:
+        prev = {}
+    try:
+        today_d = _dt.date.fromisoformat(today)
+    except Exception:
+        today_d = _dt.date.today()
+    new_state = {}
+    for cr in payload_rows:
+        tk = cr.get("ticker")
+        pats = cr.get("patterns") or []
+        if not tk or not pats:
+            continue
+        prev_tk = prev.get(tk) or {}
+        entry = {}
+        since_map = {}
+        for p in pats:
+            since = prev_tk.get(p)
+            if not since:
+                age = _pattern_seed_age(p, cr)
+                since = (today_d - _dt.timedelta(days=min(age, 365))).isoformat()
+            entry[p] = since
+            try:
+                since_map[p] = max(0, (today_d - _dt.date.fromisoformat(since)).days)
+            except Exception:
+                since_map[p] = 0
+        cr["pattern_since"] = since_map
+        if entry:
+            new_state[tk] = entry
+    try:
+        state_path.write_text(json.dumps({"updated": today, "tickers": new_state},
+                                           ensure_ascii=False, separators=(",", ":")),
+                               encoding="utf-8")
+    except Exception as e:
+        print(f"      ⚠️ pattern_state 寫入失敗：{e}", flush=True)
+
+
 def _clean_row(r: dict) -> dict:
     """只保留 GitHub Pages 需要嘅欄位（唔要 candles/spark，太肥）。"""
     return {
@@ -375,6 +473,14 @@ def main() -> int:
                     report.get("patterns", []),
                     key=lambda p: -(p.get("d20", {}).get("median") or -999),
                 )[:15],
+                "pattern_stats": [
+                    {"pattern": p.get("pattern"), "name_zh": p.get("name_zh"),
+                     "d5": {"win": (p.get("d5") or {}).get("win"), "n": (p.get("d5") or {}).get("n")},
+                     "d10": {"win": (p.get("d10") or {}).get("win"), "n": (p.get("d10") or {}).get("n")},
+                     "d20": {"win": (p.get("d20") or {}).get("win"), "n": (p.get("d20") or {}).get("n")},
+                     "median10": (p.get("d10") or {}).get("median")}
+                    for p in (report.get("patterns") or [])
+                ],
                 "grades": {g: sum(1 for p in report.get("patterns", [])
                                   if p.get("grade") == g)
                            for g in ("A", "B", "C", "D", "?")},
@@ -413,6 +519,7 @@ def main() -> int:
         payload_rows.append(cr)
     if args.top:
         payload_rows = payload_rows[: args.top]
+    _update_pattern_state(payload_rows, today)
 
     payload = {
         "generated": hkt_now(),

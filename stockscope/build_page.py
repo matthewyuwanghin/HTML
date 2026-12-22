@@ -45,6 +45,19 @@ def _mpf_css() -> str:
     return ""
 
 
+def _load_signals_stats() -> str:
+    """讀 signals_stats.json（補充訊號回測：RSI/MA50交叉/OBV背離等），畀面板顯示歷史勝率；冇檔就 null。"""
+    try:
+        p = DATA_DIR / "signals_stats.json"
+        if p.exists():
+            txt = p.read_text(encoding="utf-8")
+            json.loads(txt)  # validate
+            return txt
+    except Exception as e:
+        print(f"⚠️ signals_stats.json 讀取失敗：{e}")
+    return "null"
+
+
 def _load_mpf() -> tuple[str, int, int]:
     """讀 mpf.json，回傳 (json 字串, 基金數, 計劃數)。
 
@@ -531,6 +544,16 @@ font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
 .ai-w-r{background:rgba(239,68,68,.16);color:#dc2626}
 .ai-w-o{background:rgba(245,158,11,.18);color:#b45309}
 .ai-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+/* ===== AI 分析 v3：形態/訊號 chips ===== */
+.ai-pat{margin-top:4px;font-size:10px;color:var(--muted,#8a94a6);line-height:1.75}
+.ai-pat b{color:var(--text)}
+.pchip{display:inline-block;padding:0 7px;margin:1px 3px 1px 0;border-radius:99px;font-size:9.5px;font-weight:700;background:rgba(34,197,94,.13);color:#16a34a;white-space:nowrap}
+.pchip.dn{background:rgba(239,68,68,.12);color:#dc2626}
+.pchip.nt{background:rgba(148,163,184,.16);color:var(--muted,#8a94a6)}
+[data-theme="dark"] .pchip{color:#4ade80}
+[data-theme="dark"] .pchip.dn{color:#f87171}
+[data-theme="dark"] .pchip.nt{color:#94a3b8}
+
 [data-theme="dark"] .ai-col-p{color:#4ade80}
 [data-theme="dark"] .ai-col-n{color:#f87171}
 [data-theme="dark"] .ai-w-r{color:#fca5a5}
@@ -595,6 +618,88 @@ function usTypeRank(r){
   }
   return _usRank[r.ticker]||null;
 }
+
+function usMacdCross(r){
+  var o=r.ohlc;if(!o||!o.m||!o.sg||!o.m.length)return null;
+  var n=o.m.length,prev=null;
+  for(var i=1;i<n;i++){
+    if(o.m[i]==null||o.sg[i]==null||o.m[i-1]==null||o.sg[i-1]==null)continue;
+    var cur=o.m[i]>=o.sg[i]?'up':'dn',prv=o.m[i-1]>=o.sg[i-1]?'up':'dn';
+    if(cur!==prv)prev={dir:cur,ago:n-1-i};
+  }
+  return prev;
+}
+var _usMkt=null;
+function usMarket(){
+  if(!_usMkt){
+    var rs=(DATA&&DATA.rows)||[],tot=0,up=0,ms=[];
+    rs.forEach(function(x){
+      if(x.d_ma50!=null){tot++;if(x.d_ma50>0)up++;}
+      var v=x.returns&&x.returns['1M'];if(v!=null&&isFinite(v))ms.push(v);
+    });
+    ms.sort(function(a,b){return a-b;});
+    _usMkt={breadth:tot?Math.round(up/tot*100):null,med1m:ms.length?ms[Math.floor(ms.length/2)]:null};
+  }
+  return _usMkt;
+}
+var PAT_KEY=['Cup and Handle','Double Bottom','Inverse Head and Shoulders','Bull Flag','Bull Pennant','Triangle Ascending','Rounding Bottom','Triple Bottom','Golden Cross','52-Week High Breakout','Consolidation Breakout','Horizontal S/R Breakout','Three White Soldiers','Wedge Up','Channel Up','Pullback to Support','Morning Star','Bullish Engulfing','Hammer','Piercing Line','Volume Breakout'];
+
+var _sigStats=null;
+function sigStats(){if(_sigStats===null){try{_sigStats=window.__SIGSTATS__||null;}catch(e){_sigStats=null;}}return _sigStats;}
+function _stWin(st){return st&&st.win10!=null?(' · 歷史10日升 '+Math.round(st.win10)+'%（n='+st.n10+'）'):'';}
+function _wByLift(w,st,base){
+  if(!st||!st.n10||st.n10<80)return w;
+  var lift=st.win10-((base&&base.win10!=null)?base.win10:50);
+  var adj=lift>=5?2:lift>=2?1:lift<=-5?-2:lift<=-2?-1:0;
+  return Math.max(1,Math.min(9,w+adj));
+}
+function _patStat(name){
+  var bt=(DATA&&DATA.backtest)||{},arr=bt.pattern_stats||bt.top_patterns||[];
+  for(var i=0;i<arr.length;i++){if(arr[i].pattern===name)return arr[i];}
+  return null;
+}
+function _patWinTxt(name){
+  var s=_patStat(name);
+  return s&&s.d10&&s.d10.win!=null?(' · 歷史10日勝率 '+Math.round(s.d10.win)+'%（n='+s.d10.n+'）'):'';
+}
+function usMa50Cross(r){
+  var o=r.ohlc;if(!o||!o.c||!o.s50)return null;
+  var c=o.c,s=o.s50,n=c.length,prev=null;
+  for(var i=1;i<n;i++){
+    if(c[i]==null||s[i]==null||c[i-1]==null||s[i-1]==null)continue;
+    var cur=c[i]>=s[i]?'up':'dn',prv=c[i-1]>=s[i-1]?'up':'dn';
+    if(cur!==prv)prev={dir:cur,ago:n-1-i};
+  }
+  return prev;
+}
+function usObvDivergence(r){
+  var o=r.ohlc;if(!o||!o.c||!o.v||o.c.length<70)return null;
+  var c=o.c,v=o.v,h=o.h||o.c,l=o.l||o.c,n=c.length,obv=new Array(n),s=0,i;
+  for(i=0;i<n;i++){
+    if(i>0&&c[i]!=null&&c[i-1]!=null){var d=c[i]-c[i-1];s+=(d>0?1:d<0?-1:0)*(v[i]||0);}
+    obv[i]=s;
+  }
+  var start=n-60,hiIdx=start,loIdx=start;
+  for(i=start;i<n;i++){
+    if(h[i]!=null&&h[hiIdx]!=null&&h[i]>h[hiIdx])hiIdx=i;
+    if(l[i]!=null&&l[loIdx]!=null&&l[i]<l[loIdx])loIdx=i;
+  }
+  function prevExt(idx,isHi){
+    var arr=isHi?h:l,a=Math.max(0,idx-45),b=idx-6,bi=-1;
+    if(b<a)return -1;
+    for(var j=a;j<=b;j++){if(arr[j]==null)continue;if(bi<0||(isHi?arr[j]>arr[bi]:arr[j]<arr[bi]))bi=j;}
+    return bi;
+  }
+  if(hiIdx>=n-6){
+    var ph=prevExt(hiIdx,true);
+    if(ph>=0&&h[hiIdx]!=null&&h[ph]!=null&&h[hiIdx]>=h[ph]*0.995&&obv[hiIdx]<obv[ph])return {type:'bear'};
+  }
+  if(loIdx>=n-6){
+    var pl=prevExt(loIdx,false);
+    if(pl>=0&&l[loIdx]!=null&&l[pl]!=null&&l[loIdx]<=l[pl]*1.005&&obv[loIdx]>obv[pl])return {type:'bull'};
+  }
+  return null;
+}
 function usAnalyze(r){
   var s=(r.score==null?null:+r.score);
   var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);
@@ -606,11 +711,12 @@ function usAnalyze(r){
     else{lbl='暫避';col='#dc2626';}
   }
   var pos=[],neg=[];
+  var _ss1=sigStats()&&sigStats().us,_sg1=_ss1&&_ss1.signals,_bs1=_ss1&&_ss1.baseline;
   function P(t,w){if(t)pos.push([t,w]);}
   function N(t,w){if(t)neg.push([t,w]);}
   if(r.ds!=null){
-    if(r.ds===0)P('今日破頂創新高',9);
-    else if(r.ds<=2)P('剛破頂 '+r.ds+' 日，新鮮度高',8);
+    if(r.ds===0){var _st0=_sg1&&_sg1.breakout60;P('今日破頂創新高'+_stWin(_st0),_wByLift(9,_st0,_bs1));}
+    else if(r.ds<=2){var _st0b=_sg1&&_sg1.breakout60;P('剛破頂 '+r.ds+' 日，新鮮度高'+_stWin(_st0b),_wByLift(8,_st0b,_bs1));}
     else if(r.ds<=10)P(r.ds+' 日前破頂，趨勢仲新鮮',6);
     else if(r.ds>=40)N('距上次破頂已 '+r.ds+' 日，趨勢轉弱',5);
   }
@@ -622,10 +728,10 @@ function usAnalyze(r){
     else N('跌穿 MA50 '+pct(r.d_ma50)+'，明顯弱勢',9);
   }
   if(r.rsi!=null){
-    if(r.rsi>=75)N('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調',8);
+    if(r.rsi>=75){var _st3=_sg1&&_sg1.rsi_hi;N('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調'+_stWin(_st3),_wByLift(8,_st3,_bs1));}
     else if(r.rsi>=55)P('RSI '+(+r.rsi).toFixed(0)+' 偏強',5);
     else if(r.rsi>=30&&r.rsi<45)N('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
-    else if(r.rsi<30)P('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈',4);
+    else if(r.rsi<30){var _st8=_sg1&&_sg1.rsi_lo;P('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈'+_stWin(_st8),_wByLift(4,_st8,_bs1));}
   }
   if(r.rr!=null&&isFinite(r.rr)){
     if(r.rr>=1.8)P('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
@@ -641,6 +747,47 @@ function usAnalyze(r){
   if(y1!=null){
     if(y1>=25)P('近 1 年升 '+pct(y1)+'，長線趨勢勁',6);
     else if(y1<=-25)N('近 1 年跌 '+pct(y1)+'，長線仲係弱勢',7);
+  }
+
+  var _lbl=r.label_zh;
+  if(_lbl==='強勢上升')P('趨勢標籤：強勢上升',6);
+  else if(_lbl==='上升趨勢')P('趨勢標籤：上升趨勢',4);
+  else if(_lbl==='弱勢下跌')N('趨勢標籤：弱勢下跌',7);
+  else if(_lbl==='下跌趨勢')N('趨勢標籤：下跌趨勢',5);
+  var _mc=usMacdCross(r);
+  if(_mc&&_mc.ago<=10){
+    if(_mc.dir==='up'){var _stm=_sg1&&_sg1.macd_up;P('MACD 剛金叉（'+_mc.ago+' 日前）'+_stWin(_stm),_wByLift(6,_stm,_bs1));}
+    else{var _stm2=_sg1&&_sg1.macd_dn;N('MACD 剛死叉（'+_mc.ago+' 日前）'+_stWin(_stm2),_wByLift(6,_stm2,_bs1));}
+  }
+  if(r.w52_high!=null&&r.w52_low!=null&&r.price!=null&&r.w52_high>r.w52_low){
+    var _wp=Math.round((r.price-r.w52_low)/(r.w52_high-r.w52_low)*100);
+    if(_wp>=92)P('貼近 52 週高位（分位 '+_wp+'%）',5);
+    else if(_wp<=15)N('處於 52 週低位區（分位 '+_wp+'%）',5);
+  }
+  if(r.resonance!=null&&isFinite(r.resonance)){
+    if(r.resonance>=80)P('多指標共振強（'+Math.round(r.resonance)+'）',4);
+    else if(r.resonance<=25)N('指標共振好弱（'+Math.round(r.resonance)+'）',4);
+  }
+  var _pc=(r.patterns||[]).length;
+  if(_pc>=15)P('形態勁多（'+_pc+' 個），多重買入確認',6);
+  else if(_pc>=8)P('形態偏多（'+_pc+' 個）',4);
+  else if(_pc<=2&&s!=null&&s<55)N('形態得 '+_pc+' 個，冇乜買入訊號',5);
+  var _r1m=r.returns&&r.returns['1M'],_mkt=usMarket();
+  if(_r1m!=null&&_mkt.med1m!=null){
+    var _rs=_r1m-_mkt.med1m;
+    if(_rs>=8)P('近 1 個月勁過大市中位數 '+pct(_rs),4);
+    else if(_rs<=-8)N('近 1 個月弱過大市中位數 '+pct(_rs),4);
+  }
+
+  var _m50=usMa50Cross(r);
+  if(_m50&&_m50.ago<=10){
+    if(_m50.dir==='up'){var _st4=_sg1&&_sg1.ma50_up;P('啱啱站上 MA50（'+_m50.ago+' 日前）'+_stWin(_st4),_wByLift(5,_st4,_bs1));}
+    else{var _st5=_sg1&&_sg1.ma50_dn;N('啱啱跌穿 MA50（'+_m50.ago+' 日前）'+_stWin(_st5),_wByLift(6,_st5,_bs1));}
+  }
+  var _obv=usObvDivergence(r);
+  if(_obv){
+    if(_obv.type==='bear'){var _st6=_sg1&&_sg1.obv_bear;N('量價背離：股價貼近高位但 OBV 冇跟上'+_stWin(_st6),_wByLift(6,_st6,_bs1));}
+    else{var _st7=_sg1&&_sg1.obv_bull;P('量價底背離：股價新低但 OBV 企穩'+_stWin(_st7),_wByLift(5,_st7,_bs1));}
   }
   var vt=usVolTrend(r);
   if(vt&&vt.dir!=null){
@@ -668,16 +815,31 @@ function usPanelHtml(r){
   var h='<div class="ai" style="border-left-color:'+v.col+'">';
   h+='<div class="ai-hd"><span class="ai-t">🤖 AI 分析'+warnHtml+'</span><span class="ai-v" style="color:'+v.col+'">'+v.lbl+'</span><span class="ai-sc">'+(r.score==null?'':('評分 '+(+r.score).toFixed(0)+(r.grade?' / '+r.grade:'')))+'</span></div>';
   h+='<div class="ai-sub">'+subItem('趨勢',v.subs.tr)+subItem('動能',v.subs.mo)+subItem('抗風險',v.subs.rk)+'</div>';
+  var _ps=r.patterns||[],_key=PAT_KEY.filter(function(n){return _ps.indexOf(n)>=0;}).slice(0,4),_since=r.pattern_since||{};
+  if(_key.length){
+    h+='<div class="ai-pat"><b>形態</b>（'+_ps.length+' 個利好）';
+    _key.forEach(function(n){
+      var _age=_since[n],_ttl=(n+_patWinTxt(n)+(_age!=null?('｜首見 '+_age+' 日前'):'' )).replace(/"/g,'&quot;');
+      h+='<span class="pchip" title="'+_ttl+'">▲ '+pzh(n)+(_age>=1?(' · '+_age+'日前'):'')+'</span>';
+    });
+    h+='</div>';
+  }
+
   h+='<div class="ai-cols"><div class="ai-col"><div class="ai-col-h ai-col-p">▲ 利好</div>';
   h+=(v.pos.length?v.pos.map(function(t){return '<div>· '+t+'</div>';}).join(''):'<div>—</div>');
   h+='</div><div class="ai-col"><div class="ai-col-h ai-col-n">▼ 利淡</div>';
   h+=(v.neg.length?v.neg.map(function(t){return '<div>· '+t+'</div>';}).join(''):'<div>—</div>');
   h+='</div></div>';
   var metas=[];
-  if(r.stop&&r.t1&&r.price&&r.stop<r.price)metas.push('入場距離：止蝕 <b>'+pct((r.stop/r.price-1)*100)+'</b> · 目標1 <b>'+pct((r.t1/r.price-1)*100)+'</b>'+(r.rr!=null&&isFinite(r.rr)?(' · 風報比 1:'+(+r.rr).toFixed(1)):''));
+  if(r.stop&&r.t1&&r.price&&r.stop<r.price){
+    var _sd=(1-r.stop/r.price)*100;
+    metas.push('入場距離：止蝕 <b>'+pct((r.stop/r.price-1)*100)+'</b> · 目標1 <b>'+pct((r.t1/r.price-1)*100)+'</b>'+(r.rr!=null&&isFinite(r.rr)?(' · 風報比 1:'+(+r.rr).toFixed(1)):'')+(_sd>0?(' · 每 1% 風險倉位 ≤'+Math.min(100,Math.round(100/_sd))+'%'):''));
+  }
   var rk2=usTypeRank(r);
   if(rk2&&rk2.total>=5)metas.push('同類排名 <b>第 '+rk2.rank+' / '+rk2.total+'</b>（'+rk2.glabel+' · 按評分）');
   else if(r.rank!=null)metas.push('全體排名 <b>第 '+r.rank+' / 436</b>');
+  var _br=usMarket().breadth;
+  if(_br!=null)metas.push('大市廣度：<b>'+_br+'%</b> 股票企喺 MA50 之上');
   if(v.vt&&v.vt.ratio>=1.5)metas.push('近 5 日量能 <b>'+v.vt.ratio.toFixed(1)+'x</b>（對比之前 4 週均量）');
   if(metas.length)h+='<div class="ai-mt">'+metas.join('<br>')+'</div>';
   h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議</div></div>';
@@ -1344,6 +1506,7 @@ def build():
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     mpf_json, mpf_n, mpf_sch = _load_mpf()
     mpf_prov = 3
+    signals_stats = _load_signals_stats()
 
     page = (
         '<!DOCTYPE html>\n<html lang="zh-HK" data-theme="light">\n<head>\n'
@@ -1446,6 +1609,7 @@ def build():
         '  <footer><div id="foot"></div></footer>\n'
         '</main>\n\n'
         f'<script>window.__DATA__={payload};</script>\n'
+        f'<script>window.__SIGSTATS__={signals_stats};</script>\n'
         f'<script>window.__CHARTS__={charts_json};</script>\n'
         f'<script>window.__MPF__={mpf_json};</script>\n'
         f'<script>{_macd_js()}</script>\n'
