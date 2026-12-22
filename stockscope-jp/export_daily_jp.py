@@ -217,7 +217,7 @@ def _build_charts(rows: list[dict], hist: dict) -> dict:
         "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "fmt": "webp",
         "lossless": True,
-        "size": [466, 219],
+        "size": [932, 438],
         "count": len(tickers),
         "miss": sorted(set(misses)),
         "tickers": sorted(tickers),

@@ -171,25 +171,67 @@ def enrich_quotes(securities: list[dict[str, Any]], skip_quotes: bool = False) -
     return available, len(unique_codes)
 
 
+def cycle_regular_dps(dividends: list[dict[str, Any]], price: float) -> tuple[float, int, float, set[int]]:
+    """計「經常性派息」：最近一個完整派息週期嘅派息總和，剔走偵測到嘅特別息。
+
+    背景：Yahoo 事件日期係除淨日；過去 365 日直接相加會喺邊界重疊
+    （例如半年派一次、喺 12 個月窗口入面會錄到 3 次），息率會高估。
+    * 派息週期：由相鄰事件間隔中位數推斷每年派幾多次（1–12）。
+    * 特別息：金額大過其他派息中位數 3.5 倍以上，視為一次性，剔出息率。
+    回傳 (經常性 DPS, 每年次數, 剔走嘅特別息總額, 特別息喺 dividends 嘅 index 集合)。
+    """
+    import statistics as _st
+    if not dividends:
+        return 0.0, 1, 0.0, set()
+    evs = sorted(dividends, key=lambda x: x["date"])
+    amounts = [float(x["amount"]) for x in evs]
+    per_year = 1
+    if len(evs) >= 2:
+        gaps = [(evs[i + 1]["date"] - evs[i]["date"]) / 86400.0 for i in range(len(evs) - 1)]
+        med_gap = _st.median(gaps)
+        if med_gap and med_gap > 0:
+            per_year = max(1, min(12, int(round(365.0 / med_gap))))
+    special_idx: set[int] = set()
+    if len(amounts) >= 4:
+        for i, amt in enumerate(amounts):
+            others = [a for j, a in enumerate(amounts) if j != i]
+            med_other = _st.median(others)
+            if med_other > 0 and amt > 3.5 * med_other:
+                special_idx.add(i)
+    regular = [(i, a) for i, a in enumerate(amounts) if i not in special_idx]
+    if not regular:
+        regular = list(enumerate(amounts))
+        special_idx = set()
+    selected = regular[-per_year:] if per_year else regular
+    dps = sum(a for _, a in selected)
+    specials_total = sum(amounts[i] for i in special_idx)
+    return dps, per_year, specials_total, special_idx
+
+
 def compact_rows(securities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
     for s in securities:
         q = s.get("quote")
         price = q.get("price") if q and q.get("available") else None
         dividends = q.get("dividends") if q and q.get("available") else None
+        specials_total = 0.0
+        one_off = False
         if dividends is not None and price:
-            dps = sum(x["amount"] for x in dividends)
+            dps, _per_year, specials_total, _special_idx = cycle_regular_dps(dividends, price)
             yld = 100.0 * dps / price
+            _sorted = sorted(dividends, key=lambda x: x["date"])
             schedule = [
                 {
                     "date": dt.datetime.fromtimestamp(x["date"], HKT).strftime("%Y-%m-%d"),
                     "month": dt.datetime.fromtimestamp(x["date"], HKT).strftime("%y年%-m月"),
                     "amount": x["amount"],
+                    **({"special": True} if i in _special_idx else {}),
                 }
-                for x in dividends
+                for i, x in enumerate(_sorted)
             ]
-            freq: int | None = len(dividends)
+            freq: int | None = min(_per_year, len(schedule) - len(_special_idx))
             latest_date = schedule[-1]["date"] if schedule else ""
+            one_off = len(_sorted) == 1 and yld > 30.0
         elif q and q.get("available"):
             dps, yld, schedule, freq, latest_date = 0.0, 0.0, [], 0, ""
         else:
@@ -206,6 +248,8 @@ def compact_rows(securities: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "freq": freq,
             "yield": round(yld, 4) if yld is not None else None,
             "latestDate": latest_date,
+            "specials": round(specials_total, 6) if specials_total else 0,
+            "oneOff": one_off,
             "schedule": schedule,
             "notApplicable": not s["quoteEligible"],
         })
@@ -227,19 +271,19 @@ def build_html(rows: list[dict[str, Any]], quote_ok: int, quote_total: int, asof
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     template = r'''<!doctype html>
 <html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>港股有實際派息證券｜最新派息排序</title>
+<title>港股有實際派息證券｜最新除淨日排序</title>
 <style>
 :root{color-scheme:dark;--bg:#111827;--panel:#1f2937;--line:#374151;--muted:#aab4c3;--green:#4ade80;--gold:#fbbf24;--blue:#93c5fd}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f4f6;font:15px/1.5 system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{max-width:1500px;margin:auto;padding:22px 14px}h1{text-align:center;color:var(--green);font-size:clamp(1.45rem,4vw,2rem);margin:0 0 4px}.subtitle{text-align:center;color:var(--muted);margin:0 0 14px}.notice{background:#352b13;border:1px solid #6e581c;color:#ffe6a0;border-radius:9px;padding:10px 12px;margin:12px auto;max-width:1050px;font-size:.92rem}.stats{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;color:var(--blue);margin:14px 0}.controls{display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,270px) auto;gap:10px;max-width:1050px;margin:16px auto}.controls input,.controls select,.controls button{width:100%;border:1px solid #526078;border-radius:8px;padding:11px 12px;background:var(--panel);color:#fff;font-size:1rem}.controls button{cursor:pointer;background:#174d36;border-color:#267650}.hint{text-align:center;color:var(--muted);font-size:.85rem;margin:8px 0}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#151e2c}table{border-collapse:collapse;width:100%;min-width:1080px}th,td{padding:9px 10px;border-bottom:1px solid #2b3545;text-align:left;vertical-align:top}th{background:#202c3b;color:var(--green);position:sticky;top:0;white-space:nowrap}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.code{color:#a5b4fc;font-weight:700;white-space:nowrap}.category{color:#d1d5db}.muted{color:var(--muted)}.yield{color:var(--green);font-weight:700}.expiry{white-space:nowrap}.pager{display:flex;align-items:center;justify-content:center;gap:10px;margin:16px 0}.pager button{padding:8px 14px;border:1px solid #526078;border-radius:7px;background:var(--panel);color:#fff;cursor:pointer}.pager button:disabled{opacity:.4;cursor:not-allowed}.footer{text-align:center;color:var(--muted);font-size:.82rem;margin:20px 0}.empty{text-align:center;color:var(--muted);padding:30px}@media(max-width:720px){main{padding:14px 8px}.controls{grid-template-columns:1fr}.stats{gap:8px;font-size:.9rem}}
 </style></head><body><main>
 <h1>有實際派息資料的港股／ETF／REIT</h1><p class="subtitle">只顯示有現價及過去12個月實際派息紀錄的證券</p>
-<div class="notice">已從港交所全證券名單檢查股票、ETF／交易所買賣產品及 REIT；只保留 Yahoo Finance 成功提供現價、且近12個月有實際派息的項目。無派息、報價缺漏、債券、權證及牛熊證等不適用項目會自動排除。排序按最近一次派息日期由新至舊。</div>
+<div class="notice">已從港交所全證券名單檢查股票、ETF／交易所買賣產品及 REIT；只保留 Yahoo Finance 成功提供現價、且近12個月有實際派息的項目。無派息、報價缺漏、債券、權證及牛熊證等不適用項目會自動排除。排序按最近一次除淨日期由新至舊。頁面日期全部為除淨日（ex-dividend date），並非實際派息／付款日，實際派息日以公司公告為準。</div>
 <div class="stats"><span id="totalLabel">有資料的派息證券：__ROW_COUNT__</span><span id="quoteLabel">成功報價代號：__QUOTE_OK__/__QUOTE_TOTAL__</span><span id="dateLabel">更新：__ASOF__</span></div>
 <div class="controls"><input id="search" type="search" placeholder="搜尋代號 / 中文或英文名稱 / 類別，例如 0005、滙豐、債券"><select id="category"><option value="">所有類別</option></select><button id="clear">清除搜尋</button></div>
-<p class="hint">預設按「最近派息日」由新至舊排列；同日項目再按 TTM 收息率由高至低。每頁顯示 100 項。</p>
-<div class="table-wrap"><table><thead><tr><th>代號</th><th>名稱</th><th>類別／子類別</th><th>最新派息日</th><th class="num">現價</th><th class="num">過去12月派息</th><th class="num">派息次數</th><th class="num">TTM 收息率</th><th>過去12月派息日程</th></tr></thead><tbody id="body"></tbody></table></div>
+<p class="hint">預設按「最近除淨日」由新至舊排列；同日項目再按週期收息率由高至低。收息率按最近一個派息週期嘅經常性派息計（剔走偵測到嘅特別息）；† 表示含可能一次性因素，息率未必持續。每頁顯示 100 項。</p>
+<div class="table-wrap"><table><thead><tr><th>代號</th><th>名稱</th><th>類別／子類別</th><th>最新除淨日</th><th class="num">現價</th><th class="num">經常性派息（週期）</th><th class="num">派息次數（週期）</th><th class="num">週期收息率</th><th>過去12月除淨日程</th></tr></thead><tbody id="body"></tbody></table></div>
 <div id="empty" class="empty" hidden>搵唔到符合條件嘅證券。</div>
 <div class="pager"><button id="prev">上一頁</button><span id="pageLabel">—</span><button id="next">下一頁</button></div>
-<div class="footer">證券名單來源：HKEX List of Securities。股息率 = 過去12個月現金派息 ÷ 現價；僅供參考，不構成投資建議。名單於 __ASOF__ 更新。Yahoo Finance 公開圖表資料未必涵蓋全部證券。</div>
+<div class="footer">證券名單來源：HKEX List of Securities。收息率 = 最近一個派息週期嘅經常性派息 ÷ 現價（偵測到嘅特別息會剔除並喺日程標示「特別息」）；日期為除淨日，非實際派息日；僅供參考，不構成投資建議。名單於 __ASOF__ 更新。Yahoo Finance 公開圖表資料未必涵蓋全部證券。</div>
 </main><script>
 const ALL=__DATA__;
 const PAGE_SIZE=100;let page=0;let sortDesc=true;
@@ -253,7 +297,7 @@ function money(v){return v==null?'—':'$'+Number(v).toFixed(2)}
 function fmt(v){return v==null?'—':'$'+Number(v).toFixed(6).replace(/0+$/,'').replace(/\.$/,'')}
 function render(){const q=search.value.trim().toLowerCase(),c=category.value;let list=ALL.filter(x=>(!c||x.category===c)&&(!q||`${x.code} ${x.name} ${x.category} ${x.subcategory}`.toLowerCase().includes(q)));
 list.sort((a,b)=>{const d=(b.latestDate||'').localeCompare(a.latestDate||'');return d||((b.yield||0)-(a.yield||0))});
-const pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));page=Math.min(page,pages-1);const start=page*PAGE_SIZE,shown=list.slice(start,start+PAGE_SIZE);body.innerHTML=shown.map(x=>{let sched=x.schedule==null?(x.notApplicable?'不適用':'未取得'):x.schedule.length?x.schedule.map(v=>`${esc(v.month)} $${Number(v.amount).toFixed(6).replace(/0+$/,'').replace(/\.$/,'')}`).join('<br>'):'無派息記錄';let na=x.notApplicable;return `<tr><td class="code">${esc(x.code.padStart(4,'0'))}</td><td>${esc(x.name)}</td><td class="category">${esc(x.category)}${x.subcategory?'<br><span class="muted">'+esc(x.subcategory)+'</span>':''}</td><td class="expiry">${esc(x.latestDate||'—')}</td><td class="num">${na?'不適用':x.price==null?'未取得':money(x.price)}</td><td class="num">${na?'不適用':x.dps==null?'未取得':fmt(x.dps)}</td><td class="num">${na?'—':x.freq==null?'—':x.freq}</td><td class="num yield">${na?'不適用':x.yield==null?'未取得':x.yield.toFixed(2)+'%'}</td><td>${sched}</td></tr>`}).join('');
+const pages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));page=Math.min(page,pages-1);const start=page*PAGE_SIZE,shown=list.slice(start,start+PAGE_SIZE);body.innerHTML=shown.map(x=>{let sched=x.schedule==null?(x.notApplicable?'不適用':'未取得'):x.schedule.length?x.schedule.map(v=>`${esc(v.month)} $${Number(v.amount).toFixed(6).replace(/0+$/,'').replace(/\.$/,'')}${v.special?'（特別息）':''}`).join('<br>'):'無派息記錄';let na=x.notApplicable;return `<tr><td class="code">${esc(x.code.padStart(4,'0'))}</td><td>${esc(x.name)}</td><td class="category">${esc(x.category)}${x.subcategory?'<br><span class="muted">'+esc(x.subcategory)+'</span>':''}</td><td class="expiry">${esc(x.latestDate||'—')}</td><td class="num">${na?'不適用':x.price==null?'未取得':money(x.price)}</td><td class="num">${na?'不適用':x.dps==null?'未取得':fmt(x.dps)}</td><td class="num">${na?'—':x.freq==null?'—':x.freq}</td><td class="num yield">${na?'不適用':x.yield==null?'未取得':x.yield.toFixed(2)+'%'+((x.specials>0||x.oneOff)?'†':'')}</td><td>${sched}</td></tr>`}).join('');
 document.getElementById('empty').hidden=list.length!==0;document.getElementById('pageLabel').textContent=`第 ${page+1} / ${pages} 頁 · 共 ${list.length.toLocaleString()} 項`;document.getElementById('prev').disabled=page<=0;document.getElementById('next').disabled=page>=pages-1;
 }
 search.addEventListener('input',()=>{page=0;render()});category.addEventListener('change',()=>{page=0;render()});document.getElementById('clear').onclick=()=>{search.value='';category.value='';page=0;render()};document.getElementById('prev').onclick=()=>{page--;render()};document.getElementById('next').onclick=()=>{page++;render()};

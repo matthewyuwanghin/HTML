@@ -100,62 +100,71 @@ def chart_patterns(df: pd.DataFrame) -> list[str]:
         if mx > 0 and hs > 0.02 and ls > 0.02 and abs(hs - ls) / mx < 0.5:
             out.append("Channel Up")
 
-    # 杯柄形態
-    if len(df) >= 30:
-        lb = min(50, len(close))
-        seg = close[-lb:]
+    # 杯柄形態：左杯緣 -> 杯底 -> 右杯緣回升 -> 柄部小回調 -> 再次貼近右杯緣
+    if len(df) >= 40:
+        seg = close[-60:]
         min_idx = int(np.argmin(seg))
         left = seg[:min_idx]
-        if len(left) >= 5 and len(seg) - min_idx >= 3:
-            lip = float(np.max(left[-15:])) if len(left) >= 5 else float(np.max(left))
+        if len(left) >= 8 and len(seg) - min_idx >= 10:
+            lip = float(np.max(left))
             bottom = float(seg[min_idx])
+            right = seg[min_idx:]
+            peak_rel = int(np.argmax(right))
+            right_rim = float(right[peak_rel])
+            handle = right[peak_rel:]
             cur = float(close[-1])
             depth = (lip - bottom) / (lip + 1e-9)
-            if depth >= 0.05 and cur > bottom * 1.03 and cur >= lip * 0.90:
-                out.append("Cup and Handle")
+            if (0.12 <= depth <= 0.50 and right_rim >= lip * 0.95
+                    and len(handle) >= 3):
+                handle_low = float(np.min(handle))
+                if (bottom * 1.05 <= handle_low <= right_rim * 0.97
+                        and cur >= right_rim * 0.97):
+                    out.append("Cup and Handle")
 
-    # 雙底（W底）
-    if len(df) >= 30:
-        mid = len(low) // 2
-        f, s2 = low[:mid], low[mid:]
-        if len(f) >= 5 and len(s2) >= 5:
-            l1, l2 = float(np.min(f)), float(np.min(s2))
-            avg = (l1 + l2) / 2
-            if abs(l1 - l2) / (avg + 1e-9) < 0.05 and float(close[-1]) > max(l1, l2) * 1.02:
-                out.append("Double Bottom")
+    # 雙底（W底）：最近 60 日內兩個相近低點，中間高過兩底至少 3%
+    if len(df) >= 60:
+        seg_low, seg_close = low[-60:], close[-60:]
+        i1 = int(np.argmin(seg_low[:35]))
+        i2 = 35 + int(np.argmin(seg_low[35:]))
+        l1, l2 = float(seg_low[i1]), float(seg_low[i2])
+        avg = (l1 + l2) / 2
+        mid_peak = float(np.max(seg_close[i1:i2 + 1])) if i2 > i1 + 2 else 0.0
+        if (i2 - i1 >= 10 and abs(l1 - l2) / (avg + 1e-9) < 0.05
+                and mid_peak >= avg * 1.03
+                and float(close[-1]) > max(l1, l2) * 1.02):
+            out.append("Double Bottom")
 
-    # 倒頭肩底
-    if len(df) >= 40:
-        sl = len(low) // 5
-        if sl >= 2:
-            ls = float(np.min(low[:sl]))
-            head = float(np.min(low[sl * 2:sl * 3]))
-            rs = float(np.min(low[sl * 3:sl * 4]))
-            avg_sh = (ls + rs) / 2
-            if (head < ls * 0.98 and head < rs * 0.98
-                    and abs(ls - rs) / (avg_sh + 1e-9) < 0.08
-                    and float(close[-1]) > avg_sh):
-                out.append("Inverse Head and Shoulders")
+    # 倒頭肩底：最近 90 日（左肩/頸/頭/頸/右肩），頭低過兩肩，現價企返頸線上
+    if len(df) >= 90:
+        w = low[-90:]
+        sl = 18
+        ls = float(np.min(w[:sl]))
+        head = float(np.min(w[sl * 2:sl * 3]))
+        rs = float(np.min(w[sl * 4:sl * 5]))
+        avg_sh = (ls + rs) / 2
+        neck = min(float(np.max(w[sl:sl * 2])), float(np.max(w[sl * 3:sl * 4])))
+        if (head < ls * 0.98 and head < rs * 0.98
+                and abs(ls - rs) / (avg_sh + 1e-9) < 0.08
+                and float(close[-1]) > neck * 0.99):
+            out.append("Inverse Head and Shoulders")
 
-    # 牛旗
+    # 牛旗：5 日內急升做旗桿，跟住 5 日窄幅消化
+    if len(df) >= 16:
+        pole_gain = float(close[-6] / (close[-11] + 1e-9) - 1.0)
+        flag = close[-5:]
+        flag_range = (float(np.max(flag)) - float(np.min(flag))) / (float(close[-6]) + 1e-9)
+        if pole_gain >= 0.07 and flag_range <= 0.06 and abs(_slope_norm(flag)) < 0.3:
+            out.append("Bull Flag")
+
+    # 牛三角旗：急升之後，8 日內高點遞減、低點遞升收窄
     if len(df) >= 20:
-        mid = len(close) // 2
-        pole, flag = close[:mid], close[mid:]
-        if len(pole) >= 5 and len(flag) >= 5:
-            gain = (float(pole[-1]) - float(pole[0])) / (float(pole[0]) + 1e-9)
-            if gain > 0.05 and abs(_slope_norm(flag)) < 0.3:
-                out.append("Bull Flag")
-
-    # 牛三角旗
-    if len(df) >= 15:
-        mid = len(close) // 2
-        pole = close[:mid]
-        if len(pole) >= 3:
-            gain = (float(pole[-1]) - float(pole[0])) / (float(pole[0]) + 1e-9)
-            if len(high[mid:]) >= 3:
-                hs, ls = _slope_norm(high[mid:]), _slope_norm(low[mid:])
-                if gain > 0.05 and hs < 0.1 and ls > -0.1:
-                    out.append("Bull Pennant")
+        pole_gain = float(close[-9] / (close[-14] + 1e-9) - 1.0)
+        wh, wl = high[-8:], low[-8:]
+        contract = (float(np.max(wh[-4:])) - float(np.min(wl[-4:]))) < \
+                   (float(np.max(wh[:4])) - float(np.min(wl[:4])))
+        if (pole_gain >= 0.05 and _slope_norm(wh) < 0 and _slope_norm(wl) > 0
+                and contract):
+            out.append("Bull Pennant")
 
     # 圓弧底
     if len(df) >= 40:
@@ -166,17 +175,20 @@ def chart_patterns(df: pd.DataFrame) -> list[str]:
                 if _slope_norm(left) < -0.005 and _slope_norm(right) > 0.005:
                     out.append("Rounding Bottom")
 
-    # 三重底
-    if len(df) >= 40:
-        sl = len(low) // 3
-        if sl >= 5:
-            l1 = float(np.min(low[:sl]))
-            l2 = float(np.min(low[sl:sl * 2]))
-            l3 = float(np.min(low[sl * 2:]))
-            avg = (l1 + l2 + l3) / 3
-            if all(abs(x - avg) / (avg + 1e-9) < 0.05 for x in (l1, l2, l3)) \
-                    and float(close[-1]) > max(l1, l2, l3) * 1.02:
-                out.append("Triple Bottom")
+    # 三重底：最近 90 日三個相近低點，中間兩段高位回升過至少 3%
+    if len(df) >= 90:
+        w = low[-90:]
+        wc = close[-90:]
+        thirds = [w[:30], w[30:60], w[60:]]
+        lows3 = [float(np.min(t)) for t in thirds]
+        idx3 = [int(np.argmin(t)) for t in thirds]
+        avg = float(np.mean(lows3))
+        peak1 = float(np.max(wc[idx3[0]:idx3[1] + 1])) if idx3[1] > idx3[0] else 0.0
+        peak2 = float(np.max(wc[30 + idx3[1]:60 + idx3[2] + 1])) if idx3[2] > idx3[1] else 0.0
+        if (all(abs(x - avg) / (avg + 1e-9) < 0.05 for x in lows3)
+                and peak1 >= avg * 1.03 and peak2 >= avg * 1.03
+                and float(close[-1]) > max(lows3) * 1.02):
+            out.append("Triple Bottom")
 
     return out
 
@@ -273,8 +285,8 @@ def trend_patterns(df: pd.DataFrame) -> list[str]:
     high, low = _v(df["High"]), _v(df["Low"])
     n = len(close)
 
-    # ADX：+DI > -DI
-    if n >= 28:
+    # ADX：計真 ADX（+DI/-DI 的 DX 再平滑），ADX >= 25 且 +DI > -DI 先算強勢
+    if n >= 42:
         period = 14
         tr = np.maximum(high[1:] - low[1:],
                         np.maximum(np.abs(high[1:] - close[:-1]),
@@ -286,7 +298,11 @@ def trend_patterns(df: pd.DataFrame) -> list[str]:
         atr = pd.Series(tr).rolling(period).mean().to_numpy()
         pdi = 100 * pd.Series(plus_dm).rolling(period).mean().to_numpy() / (atr + 1e-9)
         mdi = 100 * pd.Series(minus_dm).rolling(period).mean().to_numpy() / (atr + 1e-9)
-        if np.isfinite(pdi[-1]) and np.isfinite(mdi[-1]) and pdi[-1] > mdi[-1]:
+        denom = pdi + mdi + 1e-9
+        dx = 100 * np.abs(pdi - mdi) / denom
+        adx = pd.Series(dx).rolling(period).mean().to_numpy()
+        if (np.isfinite(adx[-1]) and np.isfinite(pdi[-1]) and np.isfinite(mdi[-1])
+                and adx[-1] >= 25 and pdi[-1] > mdi[-1]):
             out.append("ADX Strong Uptrend")
 
     # 更高高點 + 更高低點
@@ -297,9 +313,38 @@ def trend_patterns(df: pd.DataFrame) -> list[str]:
         if rh1 >= rh2 * 0.99 and rl1 >= rl2 * 0.99:
             out.append("Higher Highs Higher Lows")
 
-    # 簡化版 SAR：價格明顯高於近期低位
-    if n >= 10 and float(close[-1]) > float(np.min(low[-5:])) * 1.02:
-        out.append("Parabolic SAR Bullish")
+    # Parabolic SAR（真演算法）：上升趨勢中 SAR 在價格之下為多頭
+    if n >= 10:
+        sar = float(low[0])
+        ep = float(high[0])
+        af = 0.02
+        up_trend = True
+        for i in range(1, n):
+            sar = sar + af * (ep - sar)
+            if up_trend:
+                floor2 = float(low[i - 2]) if i >= 2 else float(low[i - 1])
+                sar = min(sar, float(low[i - 1]), floor2)
+                if low[i] < sar:
+                    up_trend = False
+                    sar = ep
+                    ep = float(low[i])
+                    af = 0.02
+                elif high[i] > ep:
+                    ep = float(high[i])
+                    af = min(0.20, af + 0.02)
+            else:
+                cap2 = float(high[i - 2]) if i >= 2 else float(high[i - 1])
+                sar = max(sar, float(high[i - 1]), cap2)
+                if high[i] > sar:
+                    up_trend = True
+                    sar = ep
+                    ep = float(low[i])
+                    af = 0.02
+                elif low[i] < ep:
+                    ep = float(low[i])
+                    af = min(0.20, af + 0.02)
+        if up_trend and float(close[-1]) > sar:
+            out.append("Parabolic SAR Bullish")
 
     return out
 
@@ -362,13 +407,19 @@ def volatility_patterns(df: pd.DataFrame) -> list[str]:
     high, low = _v(df["High"]), _v(df["Low"])
     n = len(close)
 
-    # 布林帶上軌突破
-    if n >= 30:
+    # 布林帶收窄後突破：帶寬處於近 30 日低位（收窄）兼收市升穿上軌
+    if n >= 50:
         s = pd.Series(close)
         mid = s.rolling(20).mean().to_numpy()
         sd = s.rolling(20).std().to_numpy()
         upper = mid + 2 * sd
-        if np.isfinite(upper[-1]) and float(close[-1]) > float(upper[-1]):
+        lower = mid - 2 * sd
+        width = (upper - lower) / (mid + 1e-9)
+        w_recent = width[-30:]
+        w_recent = w_recent[np.isfinite(w_recent)]
+        if (np.isfinite(upper[-1]) and float(close[-1]) > float(upper[-1])
+                and len(w_recent) >= 20
+                and width[-1] <= float(np.percentile(w_recent, 25))):
             out.append("Bollinger Squeeze Breakout")
 
     # 肯特納通道突破

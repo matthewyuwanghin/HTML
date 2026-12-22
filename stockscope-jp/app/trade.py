@@ -4,7 +4,7 @@
   ① 流動性 買唔買到？        20 日平均日圓成交額
   ② 時機   係唔係好時機？     距 MA50 %（延伸度）+ RSI
   ③ 新鮮度 形態有冇過期？     幾多個交易日前創 60 日新高
-  ④ 止蝕   蝕幾多要走？       max(價 − 2×ATR, 價×0.88)
+  ④ 止蝕   蝕幾多要走？       價 − 2×U（U = min(ATR, 價×6%)，即最多 −12%）
   ⑤ 倉位   買幾多股？         本金 × 風險% ÷ 每股風險
 
 另外計「市場環境」（breadth）：幾多 % 股票站上 MA50 / MA200。
@@ -12,6 +12,11 @@
 from __future__ import annotations
 
 import statistics as st
+
+# 風險單位上限：止蝕、目標都用同一個 U = min(ATR, 價×6%)。
+# 以前只有止蝕封頂（−12%），目標照用原本 ATR → 波幅愈大「風險回報」愈靚，
+# R:R ≥1.5 實際上變成「揀最高波幅嗰批」。而家 R:R 恆定 1.25，唔再用嚟分邊。
+ATR_UNIT_CAP = 0.06
 
 # ⚠️ 重要 bug 紀錄（2026-12）：
 #    days_since_high 曾經寫成 len(seg)-1-seg[::-1].index(mx)
@@ -83,11 +88,12 @@ def compute_row(row: dict) -> dict | None:
     ds = days_since_high(ohlc)
     rsi = row.get("rsi")
 
-    # 止蝕 / 目標
+    # 止蝕 / 目標（同一個風險單位 U）
     if A:
-        stop = max(price - 2.0 * A, price * 0.88)
-        t1 = price + 2.5 * A
-        t2 = price + 4.0 * A
+        unit = min(A, price * ATR_UNIT_CAP)
+        stop = price - 2.0 * unit
+        t1 = price + 2.5 * unit
+        t2 = price + 4.0 * unit
         rr = (t1 - price) / (price - stop) if price > stop else None
     else:
         stop = t1 = t2 = rr = None

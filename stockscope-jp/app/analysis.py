@@ -126,8 +126,10 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
     atr_val = _r(a.iloc[-1])
     atr_pct = _r(a.iloc[-1] / last * 100) if _num(a.iloc[-1]) else None
 
-    hi52 = _num(info.get("fiftyTwoWeekHigh")) or (float(close_1y.max()) if len(close_1y) else last)
-    lo52 = _num(info.get("fiftyTwoWeekLow")) or (float(close_1y.min()) if len(close_1y) else last)
+    _hi_1y = df["High"].tail(252) if "High" in df.columns else close_1y
+    _lo_1y = df["Low"].tail(252) if "Low" in df.columns else close_1y
+    hi52 = _num(info.get("fiftyTwoWeekHigh")) or (float(_hi_1y.max()) if len(_hi_1y) else last)
+    lo52 = _num(info.get("fiftyTwoWeekLow")) or (float(_lo_1y.min()) if len(_lo_1y) else last)
     w52pos = _r(week52_position(last, hi52, lo52), 0)
 
     o = obv(df)
@@ -196,7 +198,7 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
     if w52pos is not None and hi52:
         dist = (last / hi52 - 1) * 100
         if dist > -3:
-            sig("52-Week Range", "At highs", f"Within {abs(dist):.1f}% of the 52-week high (${hi52:,.2f})", 7, "good",
+            sig("52-Week Range", "At highs", f"Within {abs(dist):.1f}% of the 52-week high (¥{hi52:,.0f})", 7, "good",
             data={"dist": abs(dist), "hi52": hi52})
         elif w52pos >= 60:
             sig("52-Week Range", "Strong", f"In the top {round(100 - w52pos):.0f}% of its 52-week range", 4, "good",

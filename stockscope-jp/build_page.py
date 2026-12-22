@@ -493,7 +493,7 @@ const setTheme=t=>{document.documentElement.dataset.theme=t;localStorage.setItem
 setTheme(localStorage.getItem(TKEY)||'dark');
 if($('#theme'))$('#theme').onclick=()=>setTheme(
   document.documentElement.dataset.theme==='dark'?'light':'dark');
-const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
+const money=v=>v==null?'\u2014':'\u00a5'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
 const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
 /* ===== AI 分析 v2：結論＋評分拆解＋利好利淡＋入場距離＋同類排名＋警示燈＋量能 ===== */
@@ -513,7 +513,6 @@ function usSubScores(r){
   var rk=72;
   if(r.atr_pct!=null){var a=+r.atr_pct;if(a<=2)rk+=15;else if(a<=3.5)rk+=8;else if(a<=5)rk+=0;else if(a<=6.5)rk-=12;else rk-=22;}
   if(r.volatility!=null&&isFinite(r.volatility)){var v=+r.volatility;if(v>=80)rk-=12;else if(v>=55)rk-=6;else if(v<=30)rk+=5;}
-  if(r.rr!=null&&isFinite(r.rr)){if(r.rr>=1.8)rk+=10;else if(r.rr>=1.2)rk+=4;else rk-=10;}
   if(r.liq==='great')rk+=8;else if(r.liq==='ok')rk+=4;else if(r.liq==='thin')rk-=6;else if(r.liq==='poor')rk-=14;else if(r.liq==='dead')rk-=22;
   return {tr:cl(tr),mo:cl(mo),rk:cl(rk)};
 }
@@ -563,7 +562,7 @@ function usMarket(){
   }
   return _usMkt;
 }
-var PAT_KEY=['Cup and Handle','Double Bottom','Inverse Head and Shoulders','Bull Flag','Bull Pennant','Triangle Ascending','Rounding Bottom','Triple Bottom','Golden Cross','52-Week High Breakout','Consolidation Breakout','Horizontal S/R Breakout','Three White Soldiers','Wedge Up','Channel Up','Pullback to Support','Morning Star','Bullish Engulfing','Hammer','Piercing Line','Volume Breakout'];
+var PAT_KEY=['Cup and Handle','Double Bottom','Inverse Head and Shoulders','Bull Flag','Bull Pennant','Triangle Ascending','Rounding Bottom','Triple Bottom','Golden Cross','52-Week High Breakout','Consolidation Breakout','Horizontal S/R Breakout','Three White Soldiers','Channel Up','Pullback to Support','Morning Star','Bullish Engulfing','Hammer','Piercing Line','Volume Breakout'];
 
 var _sigStats=null;
 function sigStats(){if(_sigStats===null){try{_sigStats=window.__SIGSTATS__||null;}catch(e){_sigStats=null;}}return _sigStats;}
@@ -667,11 +666,6 @@ function usAnalyze(r){
     else if(r.rsi>=30&&r.rsi<45)N('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
     else if(r.rsi<30)X(_stItem('P',_rv+' 超賣，或者會有反彈',_rv+' 超賣區',_sg1&&_sg1.rsi_lo,_bs1,4));
   }
-  if(r.rr!=null&&isFinite(r.rr)){
-    if(r.rr>=1.8)P('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
-    else if(r.rr>=1.2)P('風報比 1:'+(+r.rr).toFixed(1)+'，合理',4);
-    else N('風報比只有 1:'+(+r.rr).toFixed(1)+'，追入唔抵',7);
-  }
   if(r.atr_pct!=null){
     if(r.atr_pct>=6)N('日波幅 '+(+r.atr_pct).toFixed(1)+'% 好大，倉位要細',7);
     else if(r.atr_pct>=3.5)N('日波幅 '+(+r.atr_pct).toFixed(1)+'%，波動偏大',4);
@@ -684,7 +678,11 @@ function usAnalyze(r){
   }
 
   var _lbl=r.label_zh;
-  if(_lbl==='強勢上升')P('趨勢標籤：強勢上升',6);
+  if(_lbl==='強勢上升'){
+    var _trEarly=usSubScores(r).tr;
+    if(_trEarly>=45)P('趨勢標籤：強勢上升',6);
+    else N('趨勢標籤寫強勢上升，但趨勢子分數只有 '+_trEarly+'，要審慎',6);
+  }
   else if(_lbl==='上升趨勢')P('趨勢標籤：上升趨勢',4);
   else if(_lbl==='弱勢下跌')N('趨勢標籤：弱勢下跌',7);
   else if(_lbl==='下跌趨勢')N('趨勢標籤：下跌趨勢',5);
@@ -703,7 +701,7 @@ function usAnalyze(r){
     else if(r.resonance<=25)N('指標共振好弱（'+Math.round(r.resonance)+'）',4);
   }
   var _pc=(r.patterns||[]).length;
-  if(_pc>=15)P('形態勁多（'+_pc+' 個），多重買入確認',6);
+  if(_pc>=15)P('形態數量多（'+_pc+' 個）',6);
   else if(_pc>=8)P('形態偏多（'+_pc+' 個）',4);
   else if(_pc<=2&&s!=null&&s<55)N('形態得 '+_pc+' 個，冇乜買入訊號',5);
   var _r1m=r.returns&&r.returns['1M'],_mkt=usMarket();
@@ -751,7 +749,7 @@ function usPanelHtml(r){
   h+='<div class="ai-sub">'+subItem('趨勢',v.subs.tr)+subItem('動能',v.subs.mo)+subItem('抗風險',v.subs.rk)+'</div>';
   var _ps=r.patterns||[],_key=PAT_KEY.filter(function(n){return _ps.indexOf(n)>=0;}).slice(0,4),_since=r.pattern_since||{};
   if(_key.length){
-    h+='<div class="ai-pat"><b>形態</b>（'+_ps.length+' 個利好）';
+    h+='<div class="ai-pat"><b>形態</b>（'+_ps.length+' 個）';
     _key.forEach(function(n){
       var _age=_since[n],_ttl=(n+_patWinTxt(n)+(_age!=null?('｜首見 '+_age+' 日前'):'' )).replace(/"/g,'&quot;');
       h+='<span class="pchip" title="'+_ttl+'">▲ '+pzh(n)+(_age>=1?(' · '+_age+'日前'):'')+'</span>';
@@ -767,7 +765,7 @@ function usPanelHtml(r){
   var metas=[];
   if(r.stop&&r.t1&&r.price&&r.stop<r.price){
     var _sd=(1-r.stop/r.price)*100;
-    metas.push('入場距離：止蝕 <b>'+pct((r.stop/r.price-1)*100)+'</b> · 目標1 <b>'+pct((r.t1/r.price-1)*100)+'</b>'+(r.rr!=null&&isFinite(r.rr)?(' · 風報比 1:'+(+r.rr).toFixed(1)):'')+(_sd>0?(' · 每 1% 風險倉位 ≤'+Math.min(100,Math.round(100/_sd))+'%'):''));
+    metas.push('入場距離：止蝕 <b>'+pct((r.stop/r.price-1)*100)+'</b> · 目標1 <b>'+pct((r.t1/r.price-1)*100)+'</b>'+(_sd>0?(' · 每 1% 風險倉位 ≤'+Math.min(100,Math.round(100/_sd))+'%'):''));
   }
   var rk2=usTypeRank(r);
   if(rk2&&rk2.total>=5)metas.push('同類排名 <b>第 '+rk2.rank+' / '+rk2.total+'</b>（'+rk2.glabel+' · 按評分）');
@@ -866,6 +864,7 @@ function sparkSvg(ohlc, big){
     '" width="'+WD+'" height="'+HT+'" preserveAspectRatio="none">'+g+'</svg>';
   SCACHE.set(k,svg);return svg;
 }
+var ALIAS={'7203':['丰田','トヨタ','toyota','豊田'],'6758':['索尼','ソニー','sony'],'9434':['軟銀','软银','ソフトバンク','softbank'],'9984':['軟銀集團','软银','ソフトバンクグループ','softbank group'],'7974':['任天堂','ニンテンドウ','nintendo'],'9983':['優衣庫','优衣库','ユニクロ','uniqlo'],'6752':['松下','パナソニック','panasonic'],'7267':['本田','ホンダ','honda'],'6501':['日立','ヒタチ','hitachi'],'9432':['ntt','日本電信電話','日本电信电话'],'7201':['日產','日产','ニッサン','nissan'],'7269':['鈴木','铃木','スズキ','suzuki'],'6857':['愛德萬','爱德万','アドテスト','advantest'],'8035':['東京威力科創','东京威力科创','tokyo electron'],'6594':['日本電產','日本电产','ニデック','nidec'],'6861':['基恩士','キーエンス','keyence'],'4063':['信越化學','信越化学','信越化學工業','shin-etsu'],'9501':['東京電力','东京电力','tepco'],'8306':['三菱日聯','三菱日联','mufg']};
 function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--amber)':'var(--red)'}
 function gcls(g){return (g==='A'||g==='B'||g==='C'||g==='D'||g==='F')?g:'q'}
 function filtered(){
@@ -877,10 +876,12 @@ function filtered(){
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
-  else if(FILTER==='goodrr')o=o.filter(r=>r.rr!=null&&r.rr>=1.5&&(r.liq==='great'||r.liq==='ok'));
   else if(FILTER==='fresh')o=o.filter(r=>r.ds!=null&&r.ds<=5&&(r.liq==='great'||r.liq==='ok'));
   else if(FILTER==='safe')o=o.filter(r=>(r.flags||[]).length===0&&(r.liq==='great'||r.liq==='ok'));
-  if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
+  if(Q){const q=Q.normalize('NFKC').toLowerCase();o=o.filter(r=>{
+    const code=(r.ticker||'').split('.')[0].toUpperCase();
+    const hay=((r.ticker||'')+' '+(r.name||'')+' '+(ALIAS[code]||[]).join(' ')).normalize('NFKC').toLowerCase();
+    return hay.includes(q);})}
   const k=SORT.key,d=SORT.dir;
   return [...o].sort((a,b)=>{
     let x=a[k],y=b[k];
@@ -1005,10 +1006,10 @@ function profPanel(r){
 
 function fmtDV(v){
   if(v==null)return '\u2014';
-  if(v>=1e9)return '$'+(v/1e9).toFixed(1)+'B';
-  if(v>=1e6)return '$'+(v/1e6).toFixed(1)+'M';
-  if(v>=1e3)return '$'+(v/1e3).toFixed(0)+'K';
-  return '$'+v.toFixed(0);
+  if(v>=1e9)return '\u00a5'+(v/1e9).toFixed(1)+'B';
+  if(v>=1e6)return '\u00a5'+(v/1e6).toFixed(1)+'M';
+  if(v>=1e3)return '\u00a5'+(v/1e3).toFixed(0)+'K';
+  return '\u00a5'+v.toFixed(0);
 }
 function atrCol(a){
   if(a==null)return 'var(--faint)';
@@ -1025,7 +1026,7 @@ function drawRegime(){
   if(!el)return;
   el.innerHTML='<div class="regime '+cls+'"><span class="rg-dot"></span>'+
     '<div class="rg-main"><div class="rg-t">\u5e02\u5834\u74b0\u5883\uff1a'+R.name+'</div>'+
-      '<div class="rg-s">'+R.n+' \u96bb\u7f8e\u80a1 \u00b7 \u4e2d\u4f4d 3 \u500b\u6708\u56de\u5831 '+
+      '<div class="rg-s">'+R.n+' \u96bb\u7cbe\u9078\u65e5\u80a1 \u00b7 \u4e2d\u4f4d 3 \u500b\u6708\u56de\u5831 '+
       pct(R.med3)+'</div></div>'+
     '<div class="rg-bars">'+
       '<div class="rg-b"><div class="rg-bv" style="color:'+(R.up>=55?'#4ade80':'#f87171')+'">'+
@@ -1166,11 +1167,9 @@ function drawCards(rows){
     if(r.stop&&r.t1&&r.t2&&r.stop<r.price&&r.t2>r.price){
       var lo=r.stop,hi=r.t2,sp2=hi-lo;
       var pP=((r.price-lo)/sp2*100),p1=((r.t1-lo)/sp2*100);
-      var rc=r.rr>=2?'rr-good':r.rr>=1.2?'rr-mid':'rr-bad';
       h+='<div class="tgt"><div class="tgt-tr">'+
         '<span style="color:#f87171"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> \u6b62\u8755 '+money(r.stop)+
           ' <span style="opacity:.8">('+pct((r.stop/r.price-1)*100)+')</span></span>'+
-        '<span class="rr '+rc+'">\u98a8\u96aa\u56de\u5831 1:'+(r.rr==null?'\u2014':r.rr.toFixed(1))+'</span>'+
         '<span style="color:#4ade80"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> '+money(r.t1)+' / '+money(r.t2)+
           ' <span style="opacity:.8">('+pct((r.t1/r.price-1)*100)+' / '+pct((r.t2/r.price-1)*100)+')</span></span>'+
         '</div><div class="tgt-bar">'+
@@ -1205,7 +1204,7 @@ function drawCards(rows){
   }
   h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+DATA.rows.length+
      ' \u96bb \u00b7 '+Math.round(performance.now()-t0)+' ms'+
-     (CHARTS.size?' \u00b7 Finviz \u5b98\u65b9\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
+     (CHARTS.size?' \u00b7 \u672c\u5730\u81ea\u7e6a\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
      '</div>';
   $('#body').innerHTML=h;
   $('#body').classList.add('cards');
@@ -1239,7 +1238,7 @@ function draw(){
     '<th data-s="change_pct">\u4e00\u65e5'+ar('change_pct')+'</th>'+
     '<th class="ch-col">走勢 90日</th>'+
     '<th data-s="pattern_count">\u5f62\u614b'+ar('pattern_count')+'</th>'+
-    '<th data-s="resonance">\u5171\u632f'+ar('resonance')+'</th>'+
+    '<th data-s="weighted_resonance">\u52a0\u6b0a\u5171\u632f'+ar('weighted_resonance')+'</th>'+
     '<th data-s="score">\u7e3d\u5206'+ar('score')+'</th>'+
     '<th data-s="grade">\u7b49\u7d1a'+ar('grade')+'</th></tr></thead><tbody>';
   for(const r of rows){
@@ -1264,9 +1263,13 @@ function draw(){
   h+='</tbody></table><div style="padding:9px 13px;font-size:11px;color:var(--faint);'+
      'border-top:1px solid var(--line)">\u986f\u793a '+rows.length+' / '+DATA.rows.length+' \u96bb</div>';
   $('#body').innerHTML=h;
+  document.querySelectorAll('#body tbody tr').forEach(tr=>{
+    tr.style.cursor='pointer';
+    tr.onclick=ev=>{if(ev.target.closest('[data-chart]'))return;openChart(tr.dataset.t);};
+  });
   document.querySelectorAll('thead th[data-s]').forEach(th=>{
     th.onclick=()=>{const k=th.dataset.s;
-      if(SORT.key===k)SORT.dir*=-1;else SORT={key:k,dir:k==='ticker'?1:-1};
+      if(SORT.key===k)SORT.dir*=-1;else SORT={key:k,dir:(k==='ticker'||k==='grade')?1:-1};
       draw();};
   });
 }
@@ -1281,7 +1284,7 @@ document.querySelectorAll('.chip[data-f]').forEach(b=>{
   if(!sel)return;
   var OPTS=[['pattern_count','形態數量'],['score','總分'],
             ['price','股價'],['change_pct','一日升跌'],
-            ['from_high','距高位'],['rr','風險回報'],
+            ['from_high','距高位'],
             ['atr_pct','日波幅'],['ticker','代號']];
   sel.innerHTML=OPTS.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('');
   if(!OPTS.some(function(o){return o[0]===SORT.key;}))SORT={key:'pattern_count',dir:-1};
@@ -1341,7 +1344,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     (DATA.price_date?('<br>收市價日期：'+DATA.price_date):'')+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="https://matthewyuwanghin.github.io/HTML/stockscope/index.html">→ 返美股版 StockScope</a>'+
-    '<br><a href="index.html">← 返日股版主頁</a>';
+    '<br><a href="https://matthewyuwanghin.github.io/HTML/">← 返網站主頁</a>';
 })();
 """
 
@@ -1381,8 +1384,8 @@ def build():
         '</div></header>\n\n'
         '<main class="wrap">\n'
         '  <div class="hero">\n'
-        '    <h1>全部日股 · 形態評分</h1>\n'
-        '    <div class="sub">45 個技術形態 · 8 維度回測加權共振 · 技術指標評分 · 每日收市後自動更新</div>\n'
+        '    <h1>精選日股 · 形態評分</h1>\n'
+        '    <div class="sub">' + str(d.get('universe') or '') + ' 隻精選日股／ETF（非日經 225 全部成分股） · 45 個技術形態 · 8 維度回測加權共振 · 技術指標評分 · 每日收市後自動更新</div>\n'
         '  </div>\n'
         '  <div id="regime"></div>\n'
         '  <div class="stats" id="stats"></div>\n'
@@ -1396,7 +1399,6 @@ def build():
         '      <button class="chip" data-f="65">65 分以上</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
-        '      <button class="chip" data-f="goodrr"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> \u98a8\u96aa\u56de\u5831\u597d</button>\n'
         '      <button class="chip" data-f="fresh" title="5 個交易日內創過 60 日新高">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
         '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
@@ -1404,9 +1406,7 @@ def build():
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
         '<button data-v="table">\u8868\u683c</button></div>\n'
         '    </div>\n'
-        '    <div class="chart-hint">\u25b6 \u8d70\u52e2\u5716\u5df2\u653e\u5927\uff1a'
-        '\u9f20\u6a19\u79fb\u4e0a\u53bb\u5373\u6642\u653e\u5927 1.8\u500d \u00b7 '
-        '\u64b3\u4e00\u4e0b\u7747\u5b8c\u6574 K \u7dda + \u6210\u4ea4\u91cf + MACD</div>\n'
+        '    <div class="chart-hint">\u25b6 \u64b3\u4e00\u4e0b\u8d70\u52e2\u5716\u653e\u5927\uff0c\u7747\u5b8c\u6574 K \u7dda + \u6210\u4ea4\u91cf + MACD\uff08\u684c\u9762\uff1a\u6ed1\u9f20\u79fb\u4e0a\u5716\u4e5f\u53ef\u653e\u5927\uff09</div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
         '  <div class="chart-modal" id="chart-modal" onclick="if(event.target===this)closeChart()">\n'
@@ -1418,9 +1418,9 @@ def build():
         '      <button class="chbtn-close" onclick="closeChart()" title="\u95dc\u9589">\u2715</button>\n'
         '    </div>\n'
         '    <div id="cbody" style="padding:10px 14px 6px"></div>\n'
-        '    <div class="chart-note">\u65e5\u7dda \u00b7 SMA 20/50/200 '
+        '    <div class="chart-note" id="cnote">\u65e5\u7dda \u00b7 SMA 20/50 '
         '\u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf'
-        '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 120 \u500b\u4ea4\u6613\u65e5</span></div>\n'
+        '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 160 \u500b\u4ea4\u6613\u65e5</span></div>\n'
         '  </div>\n'
         '  </div>\n\n'
         '  <div class="note" id="note" style="display:none"></div>\n'
