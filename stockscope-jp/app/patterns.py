@@ -498,11 +498,12 @@ def breakout_patterns(df: pd.DataFrame) -> list[str]:
     high, low = _v(df["High"]), _v(df["Low"])
     n = len(close)
 
-    # 52 週新高（或距高位 5% 內）
+    # 52 週新高突破：收市價要高過之前一年最高位（唔計最近 5 日）。
+    # 以前用「距高位 5% 內」都算，會將一大批貼近高位（但未破）嘅股票標成突破。
     if n >= 200:
         lb = min(252, n)
         prev_high = float(np.max(high[-lb:-5]))
-        if float(close[-1]) >= prev_high * 0.95:
+        if float(close[-1]) > prev_high:
             out.append("52-Week High Breakout")
 
     # 整理區突破

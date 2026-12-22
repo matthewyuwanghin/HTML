@@ -919,7 +919,12 @@ function sparkSvg(ohlc, big, wide){
 
   // 大圖用最近 90 根（每根 ~2.6px，睇得清楚）；細圖用全部
   const nAll=ohlc.c.length;
-  const from=big?Math.max(0,nAll-90):0;
+  let from=big?Math.max(0,nAll-90):0;
+  // 極端跳價（合股／舊價位，例如 SXTC 由 536,000 跌到 0.71）→ 只畫最後一次 3 倍跳價之後
+  for(let j=nAll-1;j>from;j--){
+    const _a=ohlc.c[j-1],_b=ohlc.c[j];
+    if(_a>0&&_b>0&&(_b/_a>3||_a/_b>3)){ if(nAll-j>=15) from=j; break; }
+  }
   const n=nAll-from;
   const C=ohlc.c,HH=ohlc.h,LL=ohlc.l,O=ohlc.o,S20=ohlc.s20,S50=ohlc.s50;
 
@@ -1149,7 +1154,7 @@ function profPanel(r){
   var pf=r.prof;
   if(r.cash_like||!pf)return '';
   if(pf.distorted)return '<div class="vp"><div class="vp-hd"><span class="vp-t">籌碼分布</span></div>'+
-    '<div class="vp-sum">過去 '+((r.ohlc&&r.ohlc.c)||[]).length+' 日最高價係現價 10 倍以上（暴跌或者合股調整），舊價位冇參考價值，所以籌碼分布同大資金圖唔顯示。</div></div>';
+    '<div class="vp-sum">過去 '+((r.ohlc&&r.ohlc.c)||[]).length+' 日最高價係現價 10 倍以上（暴跌或者合股調整），舊價位冇參考價值，所以籌碼分布同動能圖唔顯示。</div></div>';
   if(!pf.vp||!pf.vp.length)return '';
   var vp=pf.vp, price=r.price;
   var MOB = window.innerWidth <= 560;
@@ -1281,9 +1286,9 @@ function dragonPanel(r, HH){
   h+='</svg>';
   var cur2=d2[n-1], curMa=m5[n-1];
   return '<div class="fvmw tbmw">'
-    +'<div class="fvml"><span><i style="background:#ef4444"></i>大資金</span>'
-    +'<span style="opacity:.7">龍頭之神</span>'
-    +'<span><i style="background:#fbbf24"></i>大資金均線(5)</span>'
+    +'<div class="fvml"><span><i style="background:#ef4444"></i>動能強弱</span>'
+    +'<span style="opacity:.7">龍頭之神（TDX 動能副圖）</span>'
+    +'<span><i style="background:#fbbf24"></i>均線(5)</span>'
     +'<span style="margin-left:auto;font-weight:800">今:'+(cur2||0).toFixed(1)+' · 均線 '+(curMa==null?'—':curMa.toFixed(1))+'</span></div>'
     +h+'</div>';
 }
@@ -1414,8 +1419,9 @@ function drawCards(rows){
     h+='</div>';
     h+='</div>';
   }
-  h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+DATA.rows.length+
-     ' \u96bb \u00b7 '+Math.round(performance.now()-t0)+' ms'+
+  h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+NSTOCK+
+     ' \u96bb'+(NIDX?'\uff08\uff0b'+NIDX+' \u677f\u584a\u6307\u6578\uff09':'')+
+     ' \u00b7 '+Math.round(performance.now()-t0)+' ms'+
      (CHARTS.size?' \u00b7 Finviz \u5b98\u65b9\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
      '</div>';
   $('#body').innerHTML=h;
@@ -1439,6 +1445,8 @@ function drawCards(rows){
   });
 }
 
+var NSTOCK=(window.__DATA__&&(window.__DATA__.rows||[]).filter(r=>r.type!=='index').length)||0;
+var NIDX=(window.__DATA__&&(window.__DATA__.rows||[]).length-NSTOCK)||0;
 function draw(){
   const rows=filtered();
   if(!rows.length){$('#body').innerHTML='<div style="padding:40px;text-align:center;color:var(--faint)">\u6c92\u7b26\u5408\u689d\u4ef6\u5605\u80a1\u7968</div>';return}
@@ -1475,7 +1483,8 @@ function draw(){
          '<td><span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span></td></tr>');
   }
   h+='</tbody></table><div style="padding:9px 13px;font-size:11px;color:var(--faint);'+
-     'border-top:1px solid var(--line)">\u986f\u793a '+rows.length+' / '+DATA.rows.length+' \u96bb</div>';
+     'border-top:1px solid var(--line)">\u986f\u793a '+rows.length+' / '+NSTOCK+
+     ' \u96bb'+(NIDX?'\uff08\uff0b'+NIDX+' \u677f\u584a\u6307\u6578\uff09':'')+'</div>';
   $('#body').innerHTML=h;
   document.querySelectorAll('thead th[data-s]').forEach(th=>{
     th.onclick=()=>{const k=th.dataset.s;
@@ -1528,8 +1537,8 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   const ncash=rows.filter(r=>r.cash_like).length;
   const b=DATA.backtest&&DATA.backtest.baseline&&DATA.backtest.baseline['20'];
   $('#stats').innerHTML=
-    '<div class="stat"><div class="stat-k">\u5df2\u8a55\u5206</div><div class="stat-v">'+DATA.scored+
-    '<small>/'+DATA.universe+'</small></div><div class="stat-s">'+DATA.errors+' 隻失敗'+(ncash?' · '+ncash+' 隻現金類':'')+'</div></div>'+
+    '<div class="stat"><div class="stat-k">\u5df2\u8a55\u5206</div><div class="stat-v">'+scored.length+
+    '<small>/'+n+'</small></div><div class="stat-s">'+DATA.errors+' 隻失敗'+(ncash?' · '+ncash+' 隻現金類（冇分）':'')+'</div></div>'+
     '<div class="stat"><div class="stat-k">\u5e73\u5747\u5206</div><div class="stat-v" style="color:'+sc(avg)+'">'+
     avg.toFixed(0)+'<small>/100</small></div><div class="stat-s">\u6574\u9ad4\u5e73\u5747</div></div>'+
     '<div class="stat"><div class="stat-k">\u5e73\u5747\u5f62\u614b</div><div class="stat-v">'+avgp.toFixed(1)+
@@ -1552,12 +1561,30 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       (b?'\u3002\u57fa\u6e96\u4e2d\u4f4d\u6578 '+b.median+'%\uff0c\u52dd\u7387 '+b.win+'%\uff08n='+b.n.toLocaleString()+'\uff09':'')+'\u3002'+
       '<br>回測權重只用喺「共振」分；「評分」只按均線、RSI、MACD、52 週位置同 OBV 計，唔包形態。';
   }
+  var _crypto=(DATA.rows||[]).filter(function(x){return x.type==='crypto';}).length;
   $('#foot').innerHTML='StockScope v'+DATA.version+' · 股價截至 '+(DATA.asof||DATA.date)+' 收市 · 更新時間 '+DATA.generated+
+    (_crypto?('<br>加密貨幣（'+_crypto+' 隻）24 小時交易，價格為即時價，唔屬於「上一收市日」'):'')+
+    (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
     '<br><a href="../pattern_scan_report.html">\u2190 睇\u539f\u6709\u8a73\u7d30\u5f62\u614b\u5831\u544a\uff08\u542b\u8d70\u52e2\u5716\uff09</a>'+
     '<br><a href="../index.html">\u2190 \u8fd4\u4e3b\u9801</a>';
 })();
 """
+
+
+def _intraday_flag(a_date, tz, close_hm, label):
+    """數據日期 == 當地今日，而當地時間仍未過收市 → 標記為「盤中」。"""
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo(tz))
+    except Exception:
+        return ""
+    if not a_date or str(a_date) != now.date().isoformat():
+        return ""
+    if (now.hour, now.minute) >= close_hm:
+        return ""
+    return label
 
 
 def build():
@@ -1576,6 +1603,10 @@ def build():
     charts = _load_charts()          # set() of tickers that have .webp
     charts_json = json.dumps(sorted(charts), ensure_ascii=False,
                              separators=(",", ":"))
+    # 盤中保護：份數據如果係喺美股交易時段抓（未收市），頁面要講清楚
+    d["intraday"] = bool(_intraday_flag(
+        d.get("asof") or d.get("date"), "America/New_York", (16, 0),
+        "⚠️ 盤中數據：交易時段內抓取，尚未收市，價格會變"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     mpf_json, mpf_n, mpf_sch = _load_mpf()
     mpf_prov = 3

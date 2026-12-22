@@ -40,7 +40,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r stockscope-jp/requirements.txt
 
+      - name: 0️⃣ 東京收市檢查
+        # 排程本來就喺 15:30 東京收市之後，但手動 Run workflow 有機會撞正開市中。
+        # 撞正開市就整件事跳過（唔係失敗），唔好出半日數據。
+        id: mkt
+        run: |
+          DOW=$(date -u +%u); HM=$(date -u +%H%M)
+          if [ "$DOW" -le 5 ] && [ "$HM" -ge 0000 ] && [ "$HM" -le 0630 ]; then
+            echo "JP_OPEN=true" >> $GITHUB_ENV
+            echo "⏸ 東京仍未收市（UTC $HM ＝ 東京 09:00-15:30）→ 跳過今次，等收市後排程"
+          else
+            echo "JP_OPEN=false" >> $GITHUB_ENV
+            echo "✅ 東京已收市（UTC $HM）→ 照跑"
+          fi
+
       - name: Generate full 193-stock JP StockScope site
+        if: env.JP_OPEN != 'true'
         env:
           EXPORT_DIR: ${{ github.workspace }}/stockscope-jp/data
           STOCK_CACHE: /tmp/stock-cache-jp
@@ -56,6 +71,7 @@ jobs:
           python3 build_page.py
 
       - name: Verify generated JP page
+        if: env.JP_OPEN != 'true'
         run: |
           cd stockscope-jp
           python3 - <<'PY'
@@ -83,8 +99,8 @@ jobs:
           zhmap = json.loads(zh.group(1))
           assert len(zhmap) >= 45, f"中文形態名得 {len(zhmap)} 個"
           assert '倒頭肩底' in zhmap.values() and '圓弧底' in zhmap.values(), '中文形態名唔齊'
-          assert 'function dragonPanel' in s and '大資金' in s, '大資金柱 panel 唔見咗'
-          assert '大資金（龍頭之神）' in s, 'modal K 線冇大資金柱'
+          assert 'function dragonPanel' in s and '動能強弱' in s, '動能強弱柱 panel 唔見咗'
+          assert '龍頭之神（TDX 動能副圖）' in s, 'modal K 線冇動能強弱柱'
           assert "return {key:'pattern_count',dir:-1};" in s, '預設排序唔係形態數量'
           assert 'id="sssSort"' in s, '冇排序選擇器'
           assert 'function usPanelHtml' in s and '🤖 AI 分析' in s, 'AI 分析 panel 唔見咗'
@@ -96,15 +112,17 @@ jobs:
           state = json.loads(Path('data/pattern_state.json').read_text(encoding='utf-8'))
           assert state.get('tickers'), '日股形態追蹤狀態缺失'
           assert all('pattern_since' in r for r in d['rows'] if r.get('patterns')), '形態首見日未寫入 row'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、動能強弱柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
           PY
 
       - name: Smoke-test the page's JavaScript
+        if: env.JP_OPEN != 'true'
         run: |
           npm install --no-save --no-audit --no-fund --prefix /tmp/smoke jsdom@24
           NODE_PATH=/tmp/smoke/node_modules node .github/scripts/stockscope-jp-smoke.js stockscope-jp/index.html
 
       - name: Verify US StockScope untouched
+        if: env.JP_OPEN != 'true'
         run: |
           if git status --porcelain | grep -E '^.. stockscope/'; then
             echo "::error::偵測到美股 stockscope/ 有改動，中止 commit。"
@@ -113,6 +131,7 @@ jobs:
           echo "✅ 美股 stockscope/ 完全冇改動"
 
       - name: Commit and push JP site only
+        if: env.JP_OPEN != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

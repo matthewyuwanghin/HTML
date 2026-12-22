@@ -39,7 +39,8 @@ JS = r"""(function () {
   function navFmt(v) {
     if (v == null || !isFinite(v)) return '\u2014';
     var n = Number(v);
-    if (n === 0) return '0';
+    // NAV = 0 \u4ee3\u8868\u57fa\u91d1\u516c\u53f8\u5187\u516c\u5e03\uff08\u4f8b\u5982\u4fdd\u8b49\u57fa\u91d1\u53ea\u5831\u5229\u7387\uff09\uff0c\u5514\u597d\u986f\u793a\u6210 $0.000
+    if (!(n > 0)) return '\u672a\u516c\u5e03';
     return n.toFixed(n >= 100 ? 2 : n >= 10 ? 3 : 4);
   }
   function sc(v) {
@@ -378,7 +379,7 @@ JS = r"""(function () {
   }
 
   /* ── 頂底面板（每日數據先至有）─────────────────────────────── */
-  /* ── 龍頭之神（大資金 + 訊號）───────────────────────────── */
+  /* ── 龍頭之神（動能強弱 + 訊號）───────────────────────────── */
   /* 公式來源：用家提供（通達信/富途）；MPF 冇 OHLC，全部以「收盤 NAV」代入 */
   function _llv(a, k, i) { var s = Infinity, j; for (j = Math.max(0, i - k + 1); j <= i; j++) if (a[j] < s) s = a[j]; return s; }
   function _hhv(a, k, i) { var s = -Infinity, j; for (j = Math.max(0, i - k + 1); j <= i; j++) if (a[j] > s) s = a[j]; return s; }
@@ -452,9 +453,9 @@ JS = r"""(function () {
     for (j = 0; j < n; j++) if (sig[j]) sigDates.push(TT[j] || '');
     var cur2 = var2[n - 1], curMa = ma5[n - 1];
     return '<div class="fvmw tbmw" style="margin-top:6px">' +
-      '<div class="fvml"><span><i style="background:#ef4444"></i>大資金</span>' +
+      '<div class="fvml"><span><i style="background:#ef4444"></i>動能強弱</span>' +
       '<span style="opacity:.7">龍頭之神</span>' +
-      '<span><i style="background:#fbbf24"></i>大資金均線(5)</span>' +
+      '<span><i style="background:#fbbf24"></i>動能均線(5)</span>' +
       '<span style="margin-left:auto;font-weight:800">今:' + (cur2 || 0).toFixed(1) + ' · 均線 ' + (curMa == null ? '—' : curMa.toFixed(1)) + '</span></div>' +
       h +
       (compact ? '' : '<div style="font-size:10px;color:var(--faint);padding:2px 4px 0">龍頭之神訊號：' +
@@ -1082,7 +1083,12 @@ JS = r"""(function () {
     add('\u958b\u652f\u6bd4\u7387', f.fer == null ? '\u2014' : num(f.fer, 3) + '%');
     add('\u57fa\u91d1\u898f\u6a21', f.size_mhkd == null ? '\u2014' : num(f.size_mhkd, 0) + 'M');
     add('\u6700\u65b0 NAV', f.nav == null ? '\u2014' : navFmt(f.nav));
-    add('\u65bc', esc(f.as_of || '\u2014'));
+    var _stale = '';
+    if (f.as_of) {
+      var _age = Math.floor((Date.now() - new Date(f.as_of + 'T00:00:00Z').getTime()) / 86400000);
+      if (_age > 30) _stale = ' \uff08' + _age + ' \u65e5\u524d\uff0c\u53ef\u80fd\u505c\u5831\uff09';
+    }
+    add('\u65bc', esc(f.as_of || '\u2014') + _stale);
     add('3M', pct(cv['3M'], 2)); add('YTD', pct(cv.YTD, 2));
     add('1Y', pct(cv['1Y'], 2)); add('3Y', pct(cv['3Y'], 2));
     add('5Y', pct(cv['5Y'], 2)); add('10Y', pct(cv['10Y'], 2));
@@ -1211,7 +1217,7 @@ JS = r"""(function () {
     var ab = scored.filter(function (x) { return x.tech.grade === 'A' || x.tech.grade === 'B'; }).length;
     var avg = scored.length ? scored.reduce(function (s, x) { return s + (x.tech.score || 0); }, 0) / scored.length : 0;
     var top = scored.slice().sort(function (a, b) { return (b.tech.score || 0) - (a.tech.score || 0); })[0];
-    var withNav = f.filter(function (x) { return x.nav != null; }).length;
+    var withNav = f.filter(function (x) { return x.nav != null && x.nav > 0; }).length;
     host.innerHTML =
       '<div class="stat"><div class="stat-k">\u57fa\u91d1\u7e3d\u6578</div><div class="stat-v">' + f.length +
         '</div><div class="stat-s">' + provs.length + ' \u9593\u53d7\u8a17\u4eba \u00b7 ' + (MD.schemes ? MD.schemes.length : 0) + ' \u500b\u8a08\u5283</div></div>' +

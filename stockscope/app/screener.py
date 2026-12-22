@@ -142,7 +142,7 @@ def load_names(tickers: list[str], workers: int = 8) -> int:
     def work(t: str):
         try:
             info = get_info(t)
-            nm = info.get("shortName") or info.get("longName")
+            nm = info.get("longName") or info.get("shortName")
             if nm:
                 return t, nm
         except Exception:
@@ -210,7 +210,8 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
     _wres = _pinfo["weighted"]
     return {
         "ticker": ticker,
-        "name": (info or {}).get("shortName") or (info or {}).get("longName")
+        # longName 先：Yahoo 嘅 shortName 會被硬截到 31 個字（例："Teledyne Technologies Incorpora"）
+        "name": (info or {}).get("longName") or (info or {}).get("shortName")
                 or _NAMES.get(ticker) or _FALLBACK_NAMES.get(ticker, ticker),
         "type": kind,
         "price": _num(last),
@@ -391,7 +392,7 @@ def _apply_cached_fundamentals(row: dict, info: dict) -> None:
     mcap = _num(info.get("marketCap"))
     row["market_cap"] = _fmt_money(mcap) if mcap else None
     row["sector"] = info.get("sector")
-    name = info.get("shortName") or info.get("longName")
+    name = info.get("longName") or info.get("shortName")
     if name:
         row["name"] = name
 

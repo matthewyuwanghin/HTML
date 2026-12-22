@@ -128,8 +128,14 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
 
     _hi_1y = df["High"].tail(252) if "High" in df.columns else close_1y
     _lo_1y = df["Low"].tail(252) if "Low" in df.columns else close_1y
-    hi52 = _num(info.get("fiftyTwoWeekHigh")) or (float(_hi_1y.max()) if len(_hi_1y) else last)
-    lo52 = _num(info.get("fiftyTwoWeekLow")) or (float(_lo_1y.min()) if len(_lo_1y) else last)
+    # 同美股版一樣：Yahoo 官方值只喺同自己條歷史相差 3 倍之內先用
+    _rng_hi = float(_hi_1y.max()) if len(_hi_1y) else last
+    _rng_lo = float(_lo_1y.min()) if len(_lo_1y) else last
+    _i_hi, _i_lo = _num(info.get("fiftyTwoWeekHigh")), _num(info.get("fiftyTwoWeekLow"))
+    _hi_ok = _i_hi and _i_hi > 0 and (_i_hi <= _rng_hi * 3 or _rng_hi <= 0)
+    _lo_ok = _i_lo and _i_lo > 0 and (_i_lo * 3 >= _rng_lo or _rng_lo <= 0)
+    hi52 = (_i_hi if _hi_ok else None) or _rng_hi
+    lo52 = (_i_lo if _lo_ok else None) or _rng_lo
     w52pos = _r(week52_position(last, hi52, lo52), 0)
 
     o = obv(df)

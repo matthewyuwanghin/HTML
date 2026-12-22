@@ -791,7 +791,12 @@ function sparkSvg(ohlc, big){
 
   // 大圖用最近 90 根（每根 ~2.6px，睇得清楚）；細圖用全部
   const nAll=ohlc.c.length;
-  const from=big?Math.max(0,nAll-90):0;
+  let from=big?Math.max(0,nAll-90):0;
+  // 極端跳價（合股／舊價位，例如 SXTC 由 536,000 跌到 0.71）→ 只畫最後一次 3 倍跳價之後
+  for(let j=nAll-1;j>from;j--){
+    const _a=ohlc.c[j-1],_b=ohlc.c[j];
+    if(_a>0&&_b>0&&(_b/_a>3||_a/_b>3)){ if(nAll-j>=15) from=j; break; }
+  }
   const n=nAll-from;
   const C=ohlc.c,HH=ohlc.h,LL=ohlc.l,O=ohlc.o,S20=ohlc.s20,S50=ohlc.s50;
 
@@ -940,7 +945,7 @@ function tdxWrap(r){
   return '<div class="fvmw tbmw">'+
     '<div class="fvml"><span style="color:#22c55e"><i style="background:#22c55e"></i>\u9802\u5e95</span>'+
       '<span style="opacity:.55"><i style="background:#e2e8f0"></i>YJD</span>'+
-      '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8d8b\u52bf</span>'+
+      '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8da8\u52e2</span>'+
       '<span style="opacity:.55"><i style="background:#a855f7"></i>\u9802\u90e8</span>'+
       '<span style="margin-left:auto;color:'+c+';font-weight:800">'+
         (cur==null?'\u2014':cur.toFixed(1))+' <span style="opacity:.7">'+lbl+'</span></span></div>'+
@@ -1079,9 +1084,9 @@ function dragonPanel(r, HH){
   h+='</svg>';
   var cur2=d2[n-1], curMa=m5[n-1];
   return '<div class="fvmw tbmw">'
-    +'<div class="fvml"><span><i style="background:#ef4444"></i>大資金</span>'
-    +'<span style="opacity:.7">龍頭之神</span>'
-    +'<span><i style="background:#fbbf24"></i>大資金均線(5)</span>'
+    +'<div class="fvml"><span><i style="background:#ef4444"></i>動能強弱</span>'
+    +'<span style="opacity:.7">龍頭之神（TDX 動能副圖）</span>'
+    +'<span><i style="background:#fbbf24"></i>均線(5)</span>'
     +'<span style="margin-left:auto;font-weight:800">今:'+(cur2||0).toFixed(1)+' · 均線 '+(curMa==null?'—':curMa.toFixed(1))+'</span></div>'
     +h+'</div>';
 }
@@ -1343,11 +1348,27 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   }
   $('#foot').innerHTML='StockScope JP v'+DATA.version+' · 資料時間 '+DATA.generated+
     (DATA.price_date?('<br>收市價日期：'+DATA.price_date):'')+
+    (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
-    '<br><a href="https://matthewyuwanghin.github.io/HTML/stockscope/index.html">→ 返美股版 StockScope</a>'+
-    '<br><a href="https://matthewyuwanghin.github.io/HTML/">← 返網站主頁</a>';
+    '<br><a href="../stockscope/index.html">→ 返美股版 StockScope</a>'+
+    '<br><a href="../index.html">← 返網站主頁</a>';
 })();
 """
+
+
+def _intraday_flag(a_date, tz, close_hm, label):
+    """數據日期 == 當地今日，而當地時間仍未過收市 → 標記為「盤中」。"""
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo(tz))
+    except Exception:
+        return ""
+    if not a_date or str(a_date) != now.date().isoformat():
+        return ""
+    if (now.hour, now.minute) >= close_hm:
+        return ""
+    return label
 
 
 def build():
@@ -1360,6 +1381,10 @@ def build():
     charts_json = json.dumps(sorted(charts), ensure_ascii=False,
                              separators=(",", ":"))
     signals_stats = _load_signals_stats()
+    # 盤中保護：份數據如果係喺東京交易時段抓（未收市），頁面要講清楚
+    d["intraday"] = bool(_intraday_flag(
+        d.get("price_date") or d.get("date"), "Asia/Tokyo", (15, 30),
+        "⚠️ 盤中數據：交易時段內抓取，尚未收市，價格會變"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
     page = (

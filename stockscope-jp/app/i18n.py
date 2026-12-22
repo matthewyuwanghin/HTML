@@ -426,7 +426,7 @@ PATTERN_HELP = {
     "Inverse Head and Shoulders": "中間低點最低、兩邊對稱，係最可靠嘅見底形態之一。",
     "Bull Flag": "急升後短暫橫行或輕微回落，旗形整理，通常再向上突破。",
     "Bull Pennant": "急升後極短時間窄幅收縮成三角形，突破力度通常好強。",
-    "Rounding Bottom": "長期緩慢下跌後慢慢回升，形成碗狀，代表情緒由悲观轉樂觀。",
+    "Rounding Bottom": "長期緩慢下跌後慢慢回升，形成碗狀，代表情緒由悲觀轉樂觀。",
     "Triple Bottom": "三次跌到同一價位都被吸納，支持力極強。",
     "Golden Cross": "50 日均線升穿 200 日均線，中期趨勢轉強嘅標誌。",
     "Price Above MAs": "股價同時高於 20 日同 50 日均線，短中期都處於強勢。",
