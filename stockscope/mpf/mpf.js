@@ -768,17 +768,13 @@
     if (_mfSigStats === null) { try { _mfSigStats = (window.__SIGSTATS__ && window.__SIGSTATS__.mpf) || null; } catch (e) { _mfSigStats = null; } }
     return _mfSigStats;
   }
-  function mfStWin(st) { return st && st.win10 != null ? ' · 歷史10日升 ' + Math.round(st.win10) + '%（n=' + st.n10 + '）' : ''; }
-  function mfWByLift(w, st, base) {
-    if (!st || !st.n10 || st.n10 < 80) return w;
-    var lift = st.win10 - ((base && base.win10 != null) ? base.win10 : 50);
-    var adj = lift >= 5 ? 2 : lift >= 2 ? 1 : lift <= -5 ? -2 : lift <= -2 ? -1 : 0;
-    return Math.max(1, Math.min(9, w + adj));
-  }
-  function mfAgrees(st, base, dir) {
-    if (!st || !st.n10 || st.n10 < 80) return true;
-    var lift = st.win10 - ((base && base.win10 != null) ? base.win10 : 50);
-    return dir > 0 ? lift > -2 : lift < 2;
+  // 按實際 10 日勝率同平均比較決定「利好 / 利淡」（同美股版一致）
+  function mfStItem(side, text, st, base, w) {
+    var b = base && base.win10;
+    if (!st || st.win10 == null || !st.n10 || st.n10 < 80 || b == null) return [side, text, w];
+    var lift = st.win10 - b, win = Math.round(st.win10), avg = Math.round(b);
+    if (Math.abs(lift) < 2) return [side, text + ' · 歷史同平均差唔多（' + win + '% vs ' + avg + '%）', w];
+    return [lift > 0 ? 'P' : 'N', text + ' · 歷史10日升 ' + win + '%（平均 ' + avg + '%）', Math.min(9, w + (Math.abs(lift) >= 5 ? 2 : 1))];
   }
   function mfMacdCross(t) {
     if (!t || !t.m || !t.sg || !t.m.length) return null;
@@ -881,8 +877,9 @@
       var _mcx = mfMacdCross(t);
       if (_mcx && _mcx.ago <= 10) {
         var _mss = mfSigStats(), _msg = _mss && _mss.signals, _mbs = _mss && _mss.baseline;
-        if (_mcx.dir === 'up') { var _mst = _msg && _msg.macd_up; if (mfAgrees(_mst, _mbs, 1)) P('MACD 剛金叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst), mfWByLift(6, _mst, _mbs)); }
-        else { var _mst2 = _msg && _msg.macd_dn; if (mfAgrees(_mst2, _mbs, -1)) N('MACD 剛死叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst2), mfWByLift(6, _mst2, _mbs)); }
+        var _up = _mcx.dir === 'up';
+        var _it = mfStItem(_up ? 'P' : 'N', 'MACD 剛' + (_up ? '金叉' : '死叉') + '（' + _mcx.ago + ' 日前）', _msg && (_up ? _msg.macd_up : _msg.macd_dn), _mbs, 6);
+        (_it[0] === 'P' ? P : N)(_it[1], _it[2]);
       }
     }
     var _cal = (f && f.calendar_returns) || {}, _yrs = [], _posY = 0;

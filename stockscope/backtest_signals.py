@@ -212,6 +212,11 @@ def main():
         'us': _run(us_series),
         'mpf': _run(mpf_series),
     }
+    # 樣本期間（AI 面板要講明勝率只係用幾多數據計）
+    days = max((r['ohlc'].get('t') or [] for r in latest.get('rows', [])
+                if r.get('type') != 'crypto' and r.get('ohlc')), key=len, default=[])
+    if len(days) > 11:
+        stats['us']['window'] = [days[1], days[-11]]
     (DATA / 'signals_stats.json').write_text(
         json.dumps(stats, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 

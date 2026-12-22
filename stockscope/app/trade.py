@@ -125,7 +125,7 @@ def compute_row(row: dict) -> dict | None:
     if dv is not None and dv < 2e6:
         flags.append(["extreme", "流動性差"])
     if ds is not None and ds >= 26:
-        flags.append(["warn", f"{ds}日前破頂 已老化"])
+        flags.append(["warn", f"{ds}日前創60日高 已老化"])
 
     # 倉位（本金 $100,000、風險 1%）
     pos = None

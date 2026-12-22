@@ -47,7 +47,7 @@ from app.data import bulk_history       # noqa: E402
 from app import profile as prof_mod     # noqa: E402
 from app import market as mkt           # noqa: E402
 from app import backtest as bt          # noqa: E402
-from app.patterns import get_weights    # noqa: E402
+from app.patterns import get_weights, weighted_resonance  # noqa: E402
 from app.version import VERSION         # noqa: E402
 from app.universe import DEFAULT_UNIVERSE  # noqa: E402
 from app import trade as trade_mod        # noqa: E402
@@ -395,6 +395,26 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
     }
 
 
+def _reweight(row: dict) -> None:
+    """用今次回測嘅權重重計「共振」加權分（掃描嗰陣仲係預設權重）。"""
+    score = weighted_resonance(row.get("patterns") or [])["score"]
+    row["weighted_resonance"] = row["resonance_weighted"] = score
+
+
+def _reweight_north_america() -> None:
+    """list20778.json 喺另一個 process 產生，用緊預設權重 → 同樣重計。"""
+    p = OUT / "list20778.json"
+    if not p.exists():
+        return
+    try:
+        row = json.loads(p.read_text(encoding="utf-8"))
+        _reweight(row)
+        p.write_text(json.dumps(row, ensure_ascii=False, separators=(",", ":")),
+                     encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        print(f"      ⚠️ 北美地區共振重計失敗：{e}", flush=True)
+
+
 def _update_north_america() -> None:
     """抓 moomoo「北美地區」（LIST20778 / BK20778）板塊指數，寫成 list20778.json。
 
@@ -495,6 +515,10 @@ def main() -> int:
     else:
         print("[2/4] 跳過回測", flush=True)
 
+    # 掃描嗰陣仲未有今次回測嘅權重 → 共振分要重計
+    for r in rows:
+        _reweight(r)
+
     # ---- 寫檔
     print("[3/4] 寫入 JSON …", flush=True)
     # 抽取 OHLC（走勢圖用）
@@ -556,6 +580,7 @@ def main() -> int:
 
     # ---- 北美地區（LIST20778）板塊指數：moomoo 數據，畀 build_page 併入美股清單
     _update_north_america()
+    _reweight_north_america()
 
     (HIST / f"{today}.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
