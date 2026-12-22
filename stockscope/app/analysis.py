@@ -82,6 +82,48 @@ def _slope_pct(series: pd.Series, n: int = 20) -> float | None:
     return float(m / abs(y[0]) * 100)
 
 
+# ---------------------------------------------------------------- 交易日曆
+# 股票一年約 252 支日K；加密貨幣 24/7，一年 365 支。用同一個 bar 數會令
+# BTC 嘅「1年回報 / 52週高低」變成約 8 個月，所以要分開計。
+def bars_per_year(index) -> int:
+    if len(index) < 30:
+        return 252
+    return 365 if (index[-1] - index[-30]).days <= 32 else 252
+
+
+def return_since(c: pd.Series, days: int) -> float | None:
+    """同 `days` 個曆日前嘅收市比較（%）。歷史唔夠長回 None。"""
+    if not len(c):
+        return None
+    target = c.index[-1] - pd.Timedelta(days=days)
+    # yfinance period="1y" 由一年前「嗰日或之後第一個交易日」開始 → 容許 7 日誤差
+    if c.index[0] > target + pd.Timedelta(days=7):
+        return None
+    base = float(c.iloc[max(c.index.searchsorted(target, side="right") - 1, 0)])
+    return _num((float(c.iloc[-1]) / base - 1) * 100) if base else None
+
+
+_STOCK_BARS = {"1D": 1, "1W": 5, "1M": 21, "3M": 63, "6M": 126, "3Y": 756}
+_CAL_DAYS = {"1D": 1, "1W": 7, "1M": 30, "3M": 91, "6M": 182, "1Y": 365, "3Y": 1095}
+
+
+def period_return(c: pd.Series, label: str) -> float | None:
+    # 1Y 一定用曆日（股票一年通常只得 ~251 支，用 252 支永遠唔夠數）
+    if label == "1Y" or bars_per_year(c.index) == 365:
+        return return_since(c, _CAL_DAYS[label])
+    n = _STOCK_BARS[label]
+    if len(c) <= n:
+        return None
+    base = float(c.iloc[-1 - n])
+    return _num((float(c.iloc[-1]) / base - 1) * 100) if base else None
+
+
+def week52_range(df: pd.DataFrame) -> tuple[float, float]:
+    """52 週最高 / 最低（用盤中 High / Low，唔淨係收市價）。"""
+    sub = df.tail(bars_per_year(df.index))
+    return float(sub["High"].max()), float(sub["Low"].min())
+
+
 def week52_position(close: float, hi: float | None, lo: float | None) -> float | None:
     if hi is None or lo is None or hi <= lo:
         return None
@@ -95,11 +137,11 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
     last = float(c.iloc[-1])
     prev = float(c.iloc[-2]) if len(c) > 1 else last
 
-    close_1y = c.tail(252)
     ret = {}
-    for label, n in (("1D", 1), ("1W", 5), ("1M", 21), ("3M", 63), ("6M", 126), ("1Y", 252), ("3Y", 756)):
-        if len(c) > n:
-            ret[label] = _r((last / float(c.iloc[-1 - n]) - 1) * 100)
+    for label in ("1D", "1W", "1M", "3M", "6M", "1Y", "3Y"):
+        v = period_return(c, label)
+        if v is not None:
+            ret[label] = _r(v)
 
     ma_defs = {"MA20": 20, "MA50": 50, "MA100": 100, "MA200": 200}
     mas = {k: (sma(c, n) if len(c) >= max(n, 2) else pd.Series(dtype=float)) for k, n in ma_defs.items()}
@@ -126,8 +168,9 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
     atr_val = _r(a.iloc[-1])
     atr_pct = _r(a.iloc[-1] / last * 100) if _num(a.iloc[-1]) else None
 
-    hi52 = _num(info.get("fiftyTwoWeekHigh")) or (float(close_1y.max()) if len(close_1y) else last)
-    lo52 = _num(info.get("fiftyTwoWeekLow")) or (float(close_1y.min()) if len(close_1y) else last)
+    range_hi, range_lo = week52_range(df)
+    hi52 = _num(info.get("fiftyTwoWeekHigh")) or _num(range_hi) or last
+    lo52 = _num(info.get("fiftyTwoWeekLow")) or _num(range_lo) or last
     w52pos = _r(week52_position(last, hi52, lo52), 0)
 
     o = obv(df)

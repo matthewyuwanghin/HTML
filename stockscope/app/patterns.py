@@ -18,6 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .analysis import bars_per_year
+
 
 # ---------------------------------------------------------------- 共用工具
 def _v(series) -> np.ndarray:
@@ -449,7 +451,7 @@ def breakout_patterns(df: pd.DataFrame) -> list[str]:
 
     # 52 週新高（或距高位 5% 內）
     if n >= 200:
-        lb = min(252, n)
+        lb = min(bars_per_year(df.index), n)
         prev_high = float(np.max(high[-lb:-5]))
         if float(close[-1]) >= prev_high * 0.95:
             out.append("52-Week High Breakout")

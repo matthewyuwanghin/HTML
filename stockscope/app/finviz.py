@@ -43,6 +43,24 @@ def _headers(ticker: str) -> dict:
     }
 
 
+def is_placeholder(png: bytes) -> bool:
+    """Finviz 對唔支援嘅代號照回 HTTP 200，圖入面得「Chart not available」灰字。
+
+    真圖有紅綠蠟燭（幾千粒高飽和像素）；佔位圖只有右上角 logo（約 126 粒）。
+    """
+    try:
+        from PIL import Image, ImageChops
+
+        r, g, b = Image.open(io.BytesIO(png)).convert("RGB").split()
+        spread = ImageChops.subtract(
+            ImageChops.lighter(ImageChops.lighter(r, g), b),
+            ImageChops.darker(ImageChops.darker(r, g), b),
+        )
+        return sum(spread.histogram()[61:]) < 1000
+    except Exception:
+        return False
+
+
 def fetch_png(ticker: str, session=None) -> bytes | None:
     """下載 Finviz 日線圖（原始 PNG bytes）。失敗回 None。
 
@@ -69,7 +87,8 @@ def fetch_png(ticker: str, session=None) -> bytes | None:
                     headers=_headers(ticker), timeout=_TIMEOUT,
                 )
                 if r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n":
-                    return r.content
+                    # 佔位圖當冇圖（重試都一樣）→ 網頁會用自繪圖
+                    return None if is_placeholder(r.content) else r.content
                 if attempt < _RETRY - 1:
                     time.sleep(0.8 * (attempt + 1))
             except Exception:

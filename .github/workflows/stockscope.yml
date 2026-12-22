@@ -2,18 +2,18 @@
 # StockScope — 形態評分（加權共振 + 回測）
 #
 # 呢個 workflow 同現有嘅 daily-scan.yml 完全獨立，唔會干擾：
-#   • daily-scan.yml  23:07 → pattern_scan_report.html（原本嘅）
-#   • stockscope.yml  23:20 → stockscope/（新加嘅進階版）
-#
-# 23:20 開始 = 喺原本掃描跑緊嘅時候並行跑，兩邊唔會撞。
+#   • daily-scan.yml  23:07 HKT → pattern_scan_report.html（原本嘅）
+#   • stockscope.yml  06:17 HKT → stockscope/（新加嘅進階版）
 # ============================================================
 name: StockScope 形態評分
 
 on:
   schedule:
-    # GitHub cron 用 UTC。香港 02:03 = UTC 18:03 = 美東 14:03（夏令時收市後約 1.5 小時）
+    # GitHub cron 用 UTC。UTC 22:17 = 香港翌日 06:17 = 美東 18:17（夏令）/ 17:17（冬令）
+    # 一定要喺美股收市（美東 16:00）之後：太早跑只會攞到半日數據
+    # （app/data.py 會掉走未收市嗰支日K，所以早跑只會見到上一個交易日）
     # 刻意避開整點（:00）—— GitHub 整點負載高，容易漏跑
-    - cron: '3 18 * * *'
+    - cron: '17 22 * * *'
   workflow_dispatch:
     inputs:
       limit:

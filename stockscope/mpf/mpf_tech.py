@@ -26,6 +26,10 @@ import math
 CHART_N = 80      # 圖表顯示最後 80 個 NAV（同美股 Finviz 圖一致）
 PROF_N = 250      # NAV 分布用最近 250 個 NAV
 HI_N = 250        # 高位 / 回撤用 250 日
+# 年化波幅（1 位小數）≤ 呢個 % = 現金類：保守基金 0.1–0.2%、貨幣市場 / 港元儲蓄
+# 0.8–1.0%（債券基金由 1.1% 起）。NAV 幾乎只升唔跌，RSI 長期偏高、止蝕位得 −0.2%
+# → 技術評分 / 超買超賣 / 止蝕目標 / 訊號全部唔適用。
+CASH_LIKE_VOL = 1.0
 
 # 評分等級（同美股一致）
 GRADE_CUT = ((78, "A"), (68, "B"), (55, "C"), (42, "D"))
@@ -336,18 +340,24 @@ def compute(fund: dict) -> dict | None:
     ytd = cv.get("YTD")
     cy3 = cv.get("3Y")
 
-    # 止蝕 / 目標（2× ATR 止蝕、2.5× / 4× ATR 目標，同美股一樣）
-    if atr_wk:
-        stop = max(nav - 2.0 * atr_wk, nav * 0.90)
-        t1 = nav + 2.5 * atr_wk
-        t2 = nav + 4.0 * atr_wk
+    cash_like = vol is not None and round(vol, 1) <= CASH_LIKE_VOL
+
+    # 止蝕 / 目標（2× 止蝕、2.5× / 4× 目標；風險單位 = 週ATR，最多 5%）
+    if atr_wk and not cash_like:
+        unit = min(atr_wk, nav * 0.05)
+        stop = nav - 2.0 * unit
+        t1 = nav + 2.5 * unit
+        t2 = nav + 4.0 * unit
         rr = (t1 - nav) / (nav - stop) if nav > stop else None
     else:
         stop = t1 = t2 = rr = None
 
-    sc = _score_full(nav, s20v, s50v, s200v, m[-1], sg[-1], mh[-1], mh[-2], rsi, vol,
-                     r1, r3, r6, r12, ytd, cy3, from_hi)
-    grade = _grade(sc)
+    if cash_like:
+        sc = grade = None
+    else:
+        sc = _score_full(nav, s20v, s50v, s200v, m[-1], sg[-1], mh[-1], mh[-2], rsi, vol,
+                         r1, r3, r6, r12, ytd, cy3, from_hi)
+        grade = _grade(sc)
 
     prof = _profile(c, nav)
 
@@ -371,7 +381,7 @@ def compute(fund: dict) -> dict | None:
         sigs.append(["MACD 柱走強", "momentum"])
     elif mh[-1] < 0 and mh[-1] < mh[-2]:
         sigs.append(["MACD 柱走弱", "momentum"])
-    if rsi is not None:
+    if rsi is not None and not cash_like:
         if rsi >= 72:
             sigs.append([f"RSI {rsi:.0f} 超買", "momentum"])
         elif rsi <= 30:
@@ -438,6 +448,7 @@ def compute(fund: dict) -> dict | None:
         # 純量指標
         "score": sc,
         "grade": grade,
+        "cash_like": cash_like,
         "rsi": _r(rsi, 1),
         "vol": _r(vol, 1),
         "atr_wk": _r(atr_wk, 4),
@@ -455,8 +466,8 @@ def compute(fund: dict) -> dict | None:
         "r6": _r(r6, 2),
         "r12": _r(r12, 2),
         "prof": prof,
-        "sigs": sigs,
-        "flags": flags,
+        "sigs": [] if cash_like else sigs,
+        "flags": [] if cash_like else flags,
     }
     return tech
 

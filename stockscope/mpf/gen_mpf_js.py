@@ -187,16 +187,24 @@ JS = r"""(function () {
   }
 
   /* ── 排序 ─────────────────────────────────────────────────── */
-  function cal25(f) { var c = f.calendar_returns || {}; return c['2025']; }
+  /* 積金局最新一個完整年度（資料入面最大嘅年份） */
+  var LASTY = (function () {
+    var y = '';
+    ((MD && MD.funds) || []).forEach(function (f) {
+      Object.keys(f.calendar_returns || {}).forEach(function (k) { if (/^\d{4}$/.test(k) && k > y) y = k; });
+    });
+    return y || '2025';
+  })();
+  function calLast(f) { return (f.calendar_returns || {})[LASTY]; }
   function calAvg(f) {
     var c = f.calendar_returns || {}, ks = Object.keys(c), i, s = 0, n = 0;
     for (i = 0; i < ks.length; i++) if (c[ks[i]] != null && isFinite(c[ks[i]])) { s += c[ks[i]]; n++; }
     return n ? s / n : null;
   }
   var SORTS = {
-    y25: { lbl: '\u660e\u5e74\u56de\u5831 \u9ad8\u2192\u4f4e', dir: -1, get: cal25 },
+    y25: { lbl: LASTY + ' 年回報 高→低', dir: -1, get: calLast },
     avg: { lbl: '\u6b77\u5e74\u5e73\u5747 \u9ad8\u2192\u4f4e', dir: -1, get: calAvg },
-    risk: { lbl: '\u98a8\u96aa\u7d1a\u5225 \u4f4e\u2192\u9ad8', dir: 1, get: function (f) { return f.risk == null ? 99 : f.risk; } },
+    risk: { lbl: '風險級別 低→高', dir: 1, get: function (f) { return f.risk_level == null ? null : +f.risk_level; } },
     fer: { lbl: '\u958b\u652f\u6bd4\u7387 \u4f4e\u2192\u9ad8', dir: 1, get: function (f) { return f.fer == null ? 1e9 : f.fer; } },
     size: { lbl: '\u57fa\u91d1\u898f\u6a21 \u5927\u2192\u5c0f', dir: -1, get: function (f) { return f.size_mhkd == null ? null : f.size_mhkd; } },
     nav: { lbl: '\u6700\u65b0 NAV \u9ad8\u2192\u4f4e', dir: -1, get: function (f) { return f.nav == null ? null : f.nav; } },
@@ -391,7 +399,7 @@ JS = r"""(function () {
   }
   function _crossUp(a, b, i) { return i > 0 && a[i - 1] != null && a[i] != null && a[i - 1] <= b && a[i] > b; }
   function dragonBlock(t, f, compact) {
-    if (!t || !t.c || t.c.length < 30) return '';
+    if (!t || t.cash_like || !t.c || t.c.length < 30) return '';
     var C = t.c, TT = t.t || [], n = C.length, i, j;
     var varSim = [], var1 = [], var2 = [], ma5 = [], rsv5 = [], v4 = [], v13 = [], v14 = [], sig = [];
     for (i = 0; i < n; i++) {
@@ -435,9 +443,9 @@ JS = r"""(function () {
       if (sig[j]) h += '<path d="M' + x.toFixed(1) + ' ' + (base1 - hgt - 12).toFixed(1) + ' l4 6 l-4 6 l-4 -6 z" fill="#facc15"/>';
     }
     var p = [];
-    for (j = 0; j < n; j++) { if (ma5[j] != null) p.push((j ? 'L' : 'M') + (X0 + dxc * j).toFixed(1) + ' ' + (base1 - ma5[j] / mx * (H1 - 8)).toFixed(1)); }
+    for (j = 0; j < n; j++) { if (ma5[j] != null) p.push((p.length ? 'L' : 'M') + (X0 + dxc * j).toFixed(1) + ' ' + (base1 - ma5[j] / mx * (H1 - 8)).toFixed(1)); }
     if (p.length) h += '<path d="' + p.join('') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"/>';
-    h += '<text x="4" y="' + (base1 - 6) + '" fill="#94a3b8" font-size="9">' + mx.toFixed(0) + '</text>';
+    h += '<text x="4" y="' + (base1 - (H1 - 8) + 7) + '" fill="#94a3b8" font-size="9">' + mx.toFixed(0) + '</text>';
     h += '<text x="4" y="' + (base1 + 10) + '" fill="#64748b" font-size="9">0</text>';
     h += '</svg>';
     var sigDates = [];
@@ -454,16 +462,17 @@ JS = r"""(function () {
   }
 
   function tdxBlock(t, H) {
-    if (t.monthly || typeof tdxPanel !== 'function') return '';
+    if (t.monthly || t.cash_like || typeof tdxPanel !== 'function') return '';
     var cur = t.tb && t.tb.length ? t.tb[t.tb.length - 1] : null;
-    var col = cur == null ? '#64748b' : cur >= 90 ? '#f87171' : cur >= 70 ? '#fbbf24' :
-              cur <= 20 ? '#7dd3fc' : cur <= 40 ? '#a3e635' : '#22c55e';
+    /* 面板係白底 → 用深色字 */
+    var col = cur == null ? '#64748b' : cur >= 90 ? '#dc2626' : cur >= 70 ? '#b45309' :
+              cur <= 20 ? '#0369a1' : cur <= 40 ? '#4d7c0f' : '#15803d';
     var lbl = cur == null ? '\u2014' : cur >= 90 ? '\u8d85\u8cb7' :
-              cur <= 20 ? '\u8ce3\u5f97\u5c31\u5e95' : cur <= 40 ? '\u4f4e\u4f4d' : '\u4e2d\u6027';
+              cur <= 20 ? '超賣' : cur <= 40 ? '低位' : '中性';
     var svg = tdxPanel({ tb: t.tb, tb_yjd: t.tb_yjd, tb_tr: t.tb_tr, tb_top: t.tb_top, tb_t: t.t }, H || 96);
     if (!svg) return '';
     return '<div class="fvmw tbmw">' +
-      '<div class="fvml"><span style="color:#22c55e"><i style="background:#22c55e"></i>\u9802\u5e95</span>' +
+      '<div class="fvml"><span style="color:#15803d"><i style="background:#22c55e"></i>\u9802\u5e95</span>' +
       '<span style="opacity:.55"><i style="background:#e2e8f0"></i>YJD</span>' +
       '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8da8\u52e2</span>' +
       '<span style="opacity:.55"><i style="background:#a855f7"></i>\u9802\u90e8</span>' +
@@ -493,7 +502,14 @@ JS = r"""(function () {
       else if (d5 <= -8) { tmC = '#7dd3fc'; tmL = '\u8d85\u8dcc'; }
       else if (d5 <= -4) { tmC = '#a3e635'; tmL = '\u504f\u4f4e'; }
     }
-    h += '<div class="met"><div class="met-k">B. \u6642\u6a5f</div>' +
+    if (t.cash_like) {
+      ['B. 時機', 'C. 新鮮度', 'D. 止蝕'].forEach(function (k) {
+        h += '<div class="met"><div class="met-k">' + k + '</div>' +
+          '<div class="met-v" style="color:var(--faint)">—</div><div class="met-s">現金類不適用</div></div>';
+      });
+      return h + '</div>';
+    }
+    h += '<div class="met"><div class="met-k">B. 時機</div>' +
       '<div class="met-v" style="color:' + tmC + '">' + tmL + '</div>' +
       '<div class="met-s">\u8dddMA' + (t.monthly ? '6' : '50') + ' ' + (d5 == null ? '\u2014' : pctTxt(d5)) + '</div></div>';
 
@@ -517,10 +533,10 @@ JS = r"""(function () {
     }
 
     if (t.monthly) {
-      h += '<div class="met"><div class="met-k">D. \u6708\u5347\u5343</div>' +
+      h += '<div class="met"><div class="met-k">D. 月升跌</div>' +
         '<div class="met-v" style="color:' + (t.mchg == null ? 'var(--faint)' : t.mchg >= 0 ? '#4ade80' : '#f87171') + '">' +
         (t.mchg == null ? '\u2014' : pctTxt(t.mchg)) + '</div>' +
-        '<div class="met-s">\u6536\u512a\u6708 NAV \u5e45</div></div>';
+        '<div class="met-s">較上月 NAV</div></div>';
     } else {
       var stop = t.stop, navv = f.nav;
       h += '<div class="met"><div class="met-k">D. \u6b62\u8755</div>' +
@@ -538,12 +554,9 @@ JS = r"""(function () {
     var lo = stop, hi = t2, sp = hi - lo;
     if (!(sp > 0)) return '';
     var pP = (nav - lo) / sp * 100, p1 = (t1 - lo) / sp * 100;
-    var rr = t.rr;
-    var rc = rr >= 2 ? 'rr-good' : rr >= 1.2 ? 'rr-mid' : 'rr-bad';
     return '<div class="tgt"><div class="tgt-tr">' +
       '<span style="color:#f87171"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> \u6b62\u8755 ' + navFmt(stop) +
         ' <span style="opacity:.8">(' + pctTxt((stop / nav - 1) * 100) + ')</span></span>' +
-      '<span class="rr ' + rc + '">\u98a8\u96aa\u56de\u5831 1:' + (rr == null ? '\u2014' : num(rr, 1)) + '</span>' +
       '<span style="color:#4ade80"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> ' +
         navFmt(t1) + ' / ' + navFmt(t2) +
         ' <span style="opacity:.8">(' + pctTxt((t1 / nav - 1) * 100) + ' / ' + pctTxt((t2 / nav - 1) * 100) + ')</span></span>' +
@@ -557,6 +570,7 @@ JS = r"""(function () {
 
   /* ── NAV 分布 ─────────────────────────────────────────────── */
   function profPanel(t, f) {
+    if (t.cash_like) return '';
     var pf = t.prof;
     if (t.monthly) {
       /* 月度版：將 12 個月 NAV 分成 5 個區間做分布 */
@@ -579,7 +593,7 @@ JS = r"""(function () {
       var bcls = trapped >= 60 ? 'bad' : trapped >= 35 ? 'mid' : 'good';
       var h = '<div class="vp"><div class="vp-hd">' +
         '<span class="vp-t">NAV \u5206\u5e03 \u00b7 \u6700\u5f8c 12 \u6708</span>' +
-        '<span class="vp-badge ' + bcls + '">' + num(trapped, 0) + '% \u9ad8\u4f4d\u87e0\u8ca8</span></div>';
+        '<span class="vp-badge ' + bcls + '">' + num(trapped, 0) + '% 高位蟹貨</span></div>';
       h += '<div class="vp-rows">';
       for (i = B - 1; i >= 0; i--) {
         var w = (cnt[i] / mx * 100).toFixed(1);
@@ -593,7 +607,7 @@ JS = r"""(function () {
         '<span>\u5e73\u5747 NAV <b>' + navFmt(c.reduce(function (s, x) { return s + x; }, 0) / c.length) + '</b></span>' +
         '<span>\u6700\u9ad8 <b>' + navFmt(hi) + '</b></span>' +
         '<span>\u6700\u4f4e <b>' + navFmt(lo) + '</b></span></div>';
-      h += '<div class="vp-sum">' + (trapped >= 50 ? '\u591a\u6578\u6708\u4efd\u53cd\u8f49\u50f9\u9ad8\u904e\u73fe\u50f9' : '\u73fe\u50f9\u504f\u4f4e\uff0c\u52a0\u5832\u6709\u65bc\u5229') + '</div>';
+      h += '<div class="vp-sum">' + (trapped >= 50 ? '多數月份 NAV 高過現價 — 現價喺近一年偏低位' : '現價高過大部分月份 — 喺近一年偏高位') + '</div>';
       h += '</div>';
       return h;
     }
@@ -616,9 +630,9 @@ JS = r"""(function () {
     if (ci < 0) ci = price < vp2[0][0] ? 0 : vp2.length - 1;
 
     var bcls2, blbl;
-    if (pf.trapped >= 60) { bcls2 = 'bad'; blbl = num(pf.trapped, 0) + '% \u9ad8\u4f4d\u87e0\u8ca8'; }
-    else if (pf.trapped >= 35) { bcls2 = 'mid'; blbl = num(pf.trapped, 0) + '% \u9ad8\u4f4d\u87e0\u8ca8'; }
-    else { bcls2 = 'good'; blbl = num(pf.trapped, 0) + '% \u9ad8\u4f4d\u87e0\u8ca8'; }
+    if (pf.trapped >= 60) { bcls2 = 'bad'; blbl = num(pf.trapped, 0) + '% 高位蟹貨'; }
+    else if (pf.trapped >= 35) { bcls2 = 'mid'; blbl = num(pf.trapped, 0) + '% 高位蟹貨'; }
+    else { bcls2 = 'good'; blbl = num(pf.trapped, 0) + '% 高位蟹貨'; }
 
     var h2 = '<div class="vp"><div class="vp-hd">' +
       '<span class="vp-t">NAV \u5206\u5e03 \u00b7 250 \u65e5</span>' +
@@ -648,7 +662,7 @@ JS = r"""(function () {
 
   /* ── 訊號清單 ─────────────────────────────────────────────── */
   function sigList(t) {
-    var ss = t.sigs || [];
+    var ss = t.cash_like ? [] : (t.sigs || []);
     if (!ss.length) return '';
     var h = '<div class="patl" data-pc="' + ss.length + '">' +
       '<div class="patl-hd"><span class="patl-arw">\u25b6</span>' +
@@ -663,12 +677,12 @@ JS = r"""(function () {
   function flagsRow(t) {
     var h = '<div class="flags">';
     var v = t.vol;
-    var vc = v == null ? 'var(--faint)' : v >= 24 ? '#ef4444' : v >= 16 ? '#f59e0b' : v >= 6 ? '#a3e635' : '#4ade80';
+    var vc = v == null ? 'var(--faint)' : v >= 24 ? 'var(--c-hot)' : v >= 16 ? 'var(--c-orange)' : v >= 6 ? 'var(--c-lime)' : 'var(--c-good)';
     h += '<span class="fl" style="background:rgba(255,255,255,.06);color:' + vc + '">\u5e74\u6ce2\u5e45 ' +
          (v == null ? '\u2014' : num(v, 1) + '%') + '</span>';
-    if (t.rsi != null) {
+    if (t.rsi != null && !t.cash_like) {
       h += '<span class="fl" style="background:rgba(255,255,255,.06);color:' +
-           (t.rsi >= 85 ? '#fca5a5' : t.rsi >= 72 ? '#fcd34d' : t.rsi <= 30 ? '#7dd3fc' : 'var(--faint)') +
+           (t.rsi >= 85 ? 'var(--c-bad2)' : t.rsi >= 72 ? 'var(--c-warn2)' : t.rsi <= 30 ? 'var(--c-info)' : 'var(--faint)') +
            '">RSI ' + num(t.rsi, 0) + '</span>';
     }
     if (t.atr_wk_pct != null) {
@@ -677,7 +691,7 @@ JS = r"""(function () {
     }
     if (t.monthly && t.mchg != null) {
       h += '<span class="fl" style="background:rgba(255,255,255,.06);color:' +
-           (t.mchg >= 0 ? '#4ade80' : '#f87171') + '">\u6708\u5347\u5343 ' + pctTxt(t.mchg) + '</span>';
+           (t.mchg >= 0 ? 'var(--c-good)' : 'var(--c-bad)') + '">月升跌 ' + pctTxt(t.mchg) + '</span>';
     }
     var flg = t.flags || [];
     for (var i = 0; i < flg.length; i++) {
@@ -732,7 +746,7 @@ JS = r"""(function () {
       if (t.mh && t.mh.length) { var last = t.mh[t.mh.length - 1]; if (last > 0) mo += 8; else if (last < 0) mo -= 8; }
       if (t.r3 != null) mo += Math.max(-12, Math.min(12, t.r3 * 0.3));
       if (t.atr_wk_pct != null) { var a = +t.atr_wk_pct; if (a <= 3) rk += 10; else if (a <= 5) rk += 4; else if (a > 8 && a <= 12) rk -= 12; else if (a > 12) rk -= 20; }
-      if (t.rr != null) { if (t.rr >= 1.8) rk += 10; else if (t.rr >= 1.2) rk += 4; else rk -= 10; }
+      rk += 4;
     } else if (t && t.monthly) {
       if (t.dma50 != null) tr += Math.max(-25, Math.min(25, t.dma50 * 1.1));
       if (t.r12 != null) tr += Math.max(-12, Math.min(12, t.r12 * 0.2));
@@ -765,6 +779,11 @@ JS = r"""(function () {
     var adj = lift >= 5 ? 2 : lift >= 2 ? 1 : lift <= -5 ? -2 : lift <= -2 ? -1 : 0;
     return Math.max(1, Math.min(9, w + adj));
   }
+  function mfAgrees(st, base, dir) {
+    if (!st || !st.n10 || st.n10 < 80) return true;
+    var lift = st.win10 - ((base && base.win10 != null) ? base.win10 : 50);
+    return dir > 0 ? lift > -2 : lift < 2;
+  }
   function mfMacdCross(t) {
     if (!t || !t.m || !t.sg || !t.m.length) return null;
     var n = t.m.length, prev = null;
@@ -783,8 +802,21 @@ JS = r"""(function () {
     for (var j = 0; j < bull.length; j++) if (n.indexOf(bull[j]) >= 0) return 1;
     return 0;
   }
+  function cashPanel(t, f) {
+    var info = mfRankOf(f), metas = [];
+    if (f && f.fer != null) metas.push('開支比率 <b>' + num(f.fer, 2) + '%</b>');
+    if (info && info.total >= 5)
+      metas.push('同類排名 <b>第 ' + info.rank + ' / ' + info.total + '</b>（' + esc(info.group) + ' · 按近 1 年回報）');
+    return '<div class="ai"><div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>' +
+      '<span class="ai-v" style="color:var(--muted)">現金類</span>' +
+      '<span class="ai-sc">年波幅 ' + num(t.vol, 1) + '%</span></div>' +
+      '<div class="ai-mt">NAV 幾乎只跟利率慢慢升，RSI、趨勢評分同止蝕目標都唔適用，所以唔評分。比較同類基金睇開支比率同回報。</div>' +
+      (metas.length ? '<div class="ai-mt">' + metas.join('<br>') + '</div>' : '') +
+      '<div class="ai-d">按公開資料整理，僅供參考 · 不是投資建議</div></div>';
+  }
   function aiPanel(t, f) {
-    var pos = [], neg = [], lbl = '', col = '#94a3b8', scTxt = '';
+    if (t && t.cash_like) return cashPanel(t, f);
+    var pos = [], neg = [], lbl = '', col = 'var(--muted)', scTxt = '';
     var cr = (f && f.cum_return) || {};
     function P(txt, w) { if (txt) pos.push([txt, w]); }
     function N(txt, w) { if (txt) neg.push([txt, w]); }
@@ -794,10 +826,10 @@ JS = r"""(function () {
       var s = t.score;
       hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
       if (s != null) {
-        if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? '#d97706' : '#22c55e'; }
-        else if (s >= 55) { lbl = '可分批買入'; col = '#d97706'; }
-        else if (s >= 40) { lbl = '先觀望'; col = '#ea580c'; }
-        else { lbl = '暫避'; col = '#dc2626'; }
+        if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? 'var(--c-warn)' : 'var(--c-good)'; }
+        else if (s >= 55) { lbl = '可分批買入'; col = 'var(--c-warn)'; }
+        else if (s >= 40) { lbl = '先觀望'; col = 'var(--c-orange)'; }
+        else { lbl = '暫避'; col = 'var(--c-bad)'; }
         scTxt = '技術分 ' + s + (t.grade ? ' / ' + t.grade : '');
       }
       if (t.dma50 != null) {
@@ -811,10 +843,6 @@ JS = r"""(function () {
         else if (t.rsi >= 55) P('RSI ' + Math.round(t.rsi) + ' 偏強', 5);
         else if (t.rsi < 40) N('RSI ' + Math.round(t.rsi) + ' 偏弱', 6);
       }
-      if (t.rr != null) {
-        if (t.rr >= 1.8) P('風報比 1:' + (+t.rr).toFixed(1) + '，抵買', 7);
-        else if (t.rr < 1.2) N('風報比唔夠，追入唔抵', 7);
-      }
       if (t.from_hi != null && t.from_hi <= -15) N('距高位 ' + pctTxt(t.from_hi, 1) + '，仲係調整緊', 6);
       if (cr['1Y'] != null) {
         if (cr['1Y'] >= 15) P('近 1 年回報 ' + pctTxt(cr['1Y'], 1), 6);
@@ -823,10 +851,10 @@ JS = r"""(function () {
     } else if (t && t.monthly) {
       var base = t.r12 != null ? t.r12 : (cr['1Y'] != null ? cr['1Y'] : null);
       if (base != null) {
-        if (base >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
-        else if (base >= 8) { lbl = '可分批買入'; col = '#d97706'; }
-        else if (base >= -5) { lbl = '先觀望'; col = '#ea580c'; }
-        else { lbl = '暫避'; col = '#dc2626'; }
+        if (base >= 20) { lbl = '值得現價買入'; col = 'var(--c-good)'; }
+        else if (base >= 8) { lbl = '可分批買入'; col = 'var(--c-warn)'; }
+        else if (base >= -5) { lbl = '先觀望'; col = 'var(--c-orange)'; }
+        else { lbl = '暫避'; col = 'var(--c-bad)'; }
         scTxt = '近 1 年 ' + pctTxt(base, 1);
       }
       if (t.r12 != null) {
@@ -843,10 +871,10 @@ JS = r"""(function () {
     } else {
       var b1 = cr['1Y'], b3 = cr['3Y'];
       if (b1 != null) {
-        if (b1 >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
-        else if (b1 >= 8) { lbl = '可分批買入'; col = '#d97706'; }
-        else if (b1 >= -5) { lbl = '先觀望'; col = '#ea580c'; }
-        else { lbl = '暫避'; col = '#dc2626'; }
+        if (b1 >= 20) { lbl = '值得現價買入'; col = 'var(--c-good)'; }
+        else if (b1 >= 8) { lbl = '可分批買入'; col = 'var(--c-warn)'; }
+        else if (b1 >= -5) { lbl = '先觀望'; col = 'var(--c-orange)'; }
+        else { lbl = '暫避'; col = 'var(--c-bad)'; }
         scTxt = '近 1 年 ' + pctTxt(b1, 1);
       }
       if (b1 != null) (b1 >= 0 ? P : N)('近 1 年回報 ' + pctTxt(b1, 1), b1 >= 20 || b1 < 0 ? 8 : 5);
@@ -857,8 +885,8 @@ JS = r"""(function () {
       var _mcx = mfMacdCross(t);
       if (_mcx && _mcx.ago <= 10) {
         var _mss = mfSigStats(), _msg = _mss && _mss.signals, _mbs = _mss && _mss.baseline;
-        if (_mcx.dir === 'up') { var _mst = _msg && _msg.macd_up; P('MACD 剛金叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst), mfWByLift(6, _mst, _mbs)); }
-        else { var _mst2 = _msg && _msg.macd_dn; N('MACD 剛死叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst2), mfWByLift(6, _mst2, _mbs)); }
+        if (_mcx.dir === 'up') { var _mst = _msg && _msg.macd_up; if (mfAgrees(_mst, _mbs, 1)) P('MACD 剛金叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst), mfWByLift(6, _mst, _mbs)); }
+        else { var _mst2 = _msg && _msg.macd_dn; if (mfAgrees(_mst2, _mbs, -1)) N('MACD 剛死叉（' + _mcx.ago + ' 日前）' + mfStWin(_mst2), mfWByLift(6, _mst2, _mbs)); }
       }
     }
     var _cal = (f && f.calendar_returns) || {}, _yrs = [], _posY = 0;
@@ -888,7 +916,7 @@ JS = r"""(function () {
     if (!warn && f && f.risk_level != null && f.risk_level >= 7) warn = { t: '高風險級別', lvl: 'o' };
     function top2(a) { a.sort(function (x, y) { return y[1] - x[1]; }); return a.slice(0, 2).map(function (c) { return esc(c[0]); }); }
     var pos2 = top2(pos), neg2 = top2(neg);
-    function subCol(x) { return x >= 65 ? '#22c55e' : x >= 45 ? '#f59e0b' : '#ef4444'; }
+    function subCol(x) { return x >= 65 ? 'var(--c-good)' : x >= 45 ? 'var(--c-orange)' : 'var(--c-hot)'; }
     function subItem(k, x) {
       return '<div class="ai-sub-i"><div class="ai-sub-k"><span>' + k + '</span><b style="color:' + subCol(x) + '">' + x + '</b></div>' +
              '<div class="ai-sub-bar"><i class="ai-sub-f" style="width:' + x + '%;background:' + subCol(x) + '"></i></div></div>';
@@ -920,7 +948,7 @@ JS = r"""(function () {
     var metas = [];
     if (t && !t.monthly && t.stop && t.t1 && f.nav && t.stop < f.nav) {
       var _sdmp = (1 - t.stop / f.nav) * 100;
-      metas.push('入場距離：止蝕 <b>' + pctTxt((t.stop / f.nav - 1) * 100, 1) + '</b> · 目標1 <b>' + pctTxt((t.t1 / f.nav - 1) * 100, 1) + '</b>' + (t.rr != null ? ' · 風報比 1:' + (+t.rr).toFixed(1) : '') + (_sdmp > 0 ? ' · 每 1% 風險倉位 ≤' + Math.min(100, Math.round(100 / _sdmp)) + '%' : ''));
+      metas.push('入場距離：止蝕 <b>' + pctTxt((t.stop / f.nav - 1) * 100, 1) + '</b> · 目標1 <b>' + pctTxt((t.t1 / f.nav - 1) * 100, 1) + '</b>' + (_sdmp > 0 ? ' · 每 1% 風險倉位 ≤' + Math.min(100, Math.round(100 / _sdmp)) + '%' : ''));
     }
     if (info && info.total >= 5)
       metas.push('同類排名 <b>第 ' + info.rank + ' / ' + info.total + '</b>（' + esc(info.group) + ' · 按近 1 年回報）');
@@ -945,7 +973,7 @@ JS = r"""(function () {
     var h = '<div class="fvcard' + lvl + (t ? '' : ' mf-plain') + '" data-i="' + f._i + '" data-code="' + esc(code) + '"><div class="fvhd">' +
       '<span class="fvtk' + (code.length > 8 ? ' mf-long' : '') + '">' + esc(code) + '</span>' +
       (t && t.grade ? '<span class="g g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' : '') +
-      '<span class="fvpcx">' + (t && !t.monthly ? (t.sigs || []).length + ' \u8a0a\u865f' : '\u6708\u7dda') + '</span>' +
+      (t && t.cash_like ? '' : '<span class="fvpcx">' + (t && !t.monthly ? (t.sigs || []).length + ' 訊號' : '月線') + '</span>') +
       '<span class="fvnm"><span class="mf-prov" style="background:' + pc[0] + ';color:' + pc[1] +
         ';border:1px solid ' + pc[2] + '">' + esc(provShort(f.provider)) + '</span>' +
         esc(shortName(f)) +
@@ -953,7 +981,8 @@ JS = r"""(function () {
       '</span>' +
       '<span class="fvpx">' + (f.interest_rate ? num(f.interest_rate, 3) + '%' : navFmt(f.nav)) + '</span>' +
       (f.change_pct == null ? '' : '<span class="fvch ' + (f.change_pct > 0 ? 'up' : f.change_pct < 0 ? 'dn' : '') + '">' + pctTxt(f.change_pct, 2) + '</span>') +
-      (t && !t.monthly ? '<span class="fvsc" style="color:' + sc(t.score) + '">' + t.score + '</span>'
+      (t && t.cash_like ? '<span class="fvsc" style="color:var(--faint)">現金類</span>'
+        : t && !t.monthly ? '<span class="fvsc" style="color:' + sc(t.score) + '">' + t.score + '</span>'
                       : '<span class="fvsc" style="color:var(--faint)">' + navFmt(f.risk_level == null ? null : f.risk_level, 1) + '</span>') +
       '</div>';
 
@@ -1003,7 +1032,8 @@ JS = r"""(function () {
     var meta = '<span style="font-size:15px;font-weight:800">' +
       (f.interest_rate ? num(f.interest_rate, 3) + '%' : navFmt(f.nav)) + '</span>' +
       (f.change_pct == null ? '' : '<span class="' + (f.change_pct > 0 ? 'up' : f.change_pct < 0 ? 'dn' : '') + '" style="font-size:13px;font-weight:700">' + pctTxt(f.change_pct, 2) + '</span>') +
-      (t && !t.monthly ? '<span class="g g-' + esc(t.grade) + '" style="width:26px;height:26px;font-size:12px">' + esc(t.grade) + '</span>' +
+      (t && t.cash_like ? '<span style="font-size:13px;color:var(--faint);font-weight:700">現金類</span>'
+        : t && !t.monthly ? '<span class="g g-' + esc(t.grade) + '" style="width:26px;height:26px;font-size:12px">' + esc(t.grade) + '</span>' +
            '<span style="font-size:13px;color:' + sc(t.score) + ';font-weight:700">' + t.score + ' \u5206</span>' : '') +
       (f.risk_level != null ? '<span class="mf-risk ' + riskCls(f.risk_level) + '" title="\u98a8\u96aa\u7d1a\u5225">' + num(f.risk_level, 1) + '</span>' : '');
     document.getElementById('cmeta').innerHTML = meta;
@@ -1067,8 +1097,8 @@ JS = r"""(function () {
       add('\u8ddd\u9ad8\u4f4d', pct(t.from_hi, 1));
     }
     if (t && t.monthly) {
-      add('\u6708\u5347\u5343', pct(t.mchg, 2));
-      add('12\u6708\u8d77\u56de\u5831', pct(t.r12, 2));
+      add('月升跌', pct(t.mchg, 2));
+      add('12個月回報', pct(t.r12, 2));
       add('\u8ddd\u6700\u9ad8', pct(t.from_hi, 1));
     }
     var calKeys = Object.keys(cal).sort().reverse();
@@ -1085,7 +1115,7 @@ JS = r"""(function () {
   /* ── 年度回報表（逐受託人）────────────────────────────────── */
   function drawAnnual(host) {
     var funds = (MD && MD.funds) || [];
-    var CY = new Date().getFullYear();
+    var CY = parseInt(String((MD && MD.generated) || '').slice(0, 4), 10) || new Date().getFullYear();
     var ys = [];
     for (var i = 0; i < 6; i++) ys.push(String(CY - i));   /* 今年 + 前 5 年 */
     var cur = ys[0];
@@ -1180,7 +1210,7 @@ JS = r"""(function () {
     var provs = (MD.providers || []).filter(function (p) { return inScope(p); });
     var dates = f.map(function (x) { return x.as_of; }).filter(Boolean).sort();
     var latest = dates.length ? dates[dates.length - 1] : '\u2014';
-    var scored = f.filter(function (x) { return T(x); });
+    var scored = f.filter(function (x) { return T(x) && x.tech.score != null; });
     var ab = scored.filter(function (x) { return x.tech.grade === 'A' || x.tech.grade === 'B'; }).length;
     var avg = scored.length ? scored.reduce(function (s, x) { return s + (x.tech.score || 0); }, 0) / scored.length : 0;
     var top = scored.slice().sort(function (a, b) { return (b.tech.score || 0) - (a.tech.score || 0); })[0];
@@ -1193,7 +1223,7 @@ JS = r"""(function () {
       '<div class="stat"><div class="stat-k">\u6700\u65b0\u4f30\u503c\u65e5</div><div class="stat-v" ' +
         'style="font-size:15px">' + esc(latest) + '</div><div class="stat-s">3 \u9593\u6bcf\u65e5 NAV</div></div>' +
       '<div class="stat"><div class="stat-k">A / B \u7d1a</div><div class="stat-v" style="color:var(--green)">' + ab +
-        '<small>/' + scored.length + '</small></div><div class="stat-s">\u8d8b\u52e2\u8a55\u5206 68+</div></div>' +
+        '<small>/' + scored.length + '</small></div><div class="stat-s">趨勢評分 68+</div></div>' +
       '<div class="stat"><div class="stat-k">\u6700\u9ad8\u5206</div><div class="stat-v" style="font-size:15px;color:var(--cyan)">' +
         esc(top ? top.code : '\u2014') + '</div><div class="stat-s">' + (top ? top.tech.score + ' \u00b7 ' + esc(shortName(top)) : '') + '</div></div>';
   }

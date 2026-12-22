@@ -1,4 +1,4 @@
-"""Default universe: 437 tickers (stocks, leveraged ETFs and one crypto pair)."""
+"""Default universe: 436 tickers (stocks, leveraged ETFs and one crypto pair)."""
 
 DEFAULT_UNIVERSE: list[str] = [
     "HOOD",    "META",    "PLTR",    "TQQQ",    "SQQQ",    "MSFT",    "CSCO",    "RCL",
@@ -44,7 +44,7 @@ DEFAULT_UNIVERSE: list[str] = [
     "LIN",    "APD",    "AIQUY",    "NEU",    "TDY",    "APH",    "KRMN",    "RBC",
     "APTV",    "HON",    "PH",    "AME",    "GHM",    "KTOS",    "FLY",    "VOYG",
     "MDA",    "YSS",    "GILT",    "VSAT",    "GSAT",    "PL",    "BKSY",    "SPIR",
-    "IRDM",    "TSAT",    "SOXS",    "OTLK",    "QTEX",    "GMM",    "TE",    "VRRM",
+    "TSAT",    "SOXS",    "OTLK",    "QTEX",    "GMM",    "TE",    "VRRM",
     "SIDU",    "BSX",    "HIVE",    "DRAM",    "MNTS",    "LGHL",    "RR",    "BAC",
     "JBLU",    "FGL",    "CLF",    "ORBS",    "NCPL",    "SNDQ",    "RGTZ",    "NOWL",
     "RXRX",    "HPQ",    "SLNH",    "DOCN",    "AAOI",    "AXTI",    "SNDK",    "STX",

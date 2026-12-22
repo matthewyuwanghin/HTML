@@ -5,7 +5,10 @@ import os
 import pickle
 import threading
 import time
+from datetime import datetime
+from datetime import time as dtime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
@@ -59,6 +62,23 @@ def _save(key: str, data) -> None:
             pass
 
 
+# ---------------------------------------------------------------- 未收市日K
+# GitHub 排程 / 手動 run 可能喺美股交易時段跑，yfinance 會回傳「半日」嘅今日K。
+# DAILY_CLOSE_ONLY=1（export_daily.py 會設定）→ 掉走未收定嗰支，淨係用收市數據。
+_NY = ZoneInfo("America/New_York")
+_US_CLOSE = dtime(16, 15)          # 收市後 15 分鐘先當收定
+
+
+def drop_unfinished_bar(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
+    if df is None or len(df) == 0 or os.environ.get("DAILY_CLOSE_ONLY") != "1":
+        return df
+    if ticker.upper().endswith("-USD"):     # 加密貨幣 24/7 冇收市，最新一支 = 現價
+        return df
+    now = datetime.now(_NY)
+    done = df.index[-1].date() < now.date() or now.time() >= _US_CLOSE
+    return df if done else df.iloc[:-1]
+
+
 def _clean_history(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or len(df) == 0:
         return pd.DataFrame()
@@ -81,7 +101,7 @@ def get_history(ticker: str, period: str = "2y", refresh: bool = False) -> pd.Da
     for attempt in range(3):
         try:
             df = t.history(period=period, interval="1d", auto_adjust=True)
-            df = _clean_history(df)
+            df = drop_unfinished_bar(_clean_history(df), ticker)
             if len(df) >= 5:
                 _save(key, df)
                 return df
@@ -188,7 +208,7 @@ def _history_from_bulk(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
         sub = sub.loc[:, [c for c in ("Open", "High", "Low", "Close", "Volume") if c in sub.columns]]
         if getattr(sub.index, "tz", None) is not None:
             sub.index = sub.index.tz_localize(None)
-        return sub[~sub.index.duplicated(keep="last")].sort_index()
+        return drop_unfinished_bar(sub[~sub.index.duplicated(keep="last")].sort_index(), ticker)
     except Exception:
         return pd.DataFrame()
 
