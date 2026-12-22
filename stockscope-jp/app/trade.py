@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """交易決策五指標 —— 回答買股票真正要知嘅五條問題。
 
-  ① 流動性 買唔買到？        20 日平均美元成交額
+  ① 流動性 買唔買到？        20 日平均日圓成交額
   ② 時機   係唔係好時機？     距 MA50 %（延伸度）+ RSI
   ③ 新鮮度 形態有冇過期？     幾多個交易日前創 60 日新高
   ④ 止蝕   蝕幾多要走？       max(價 − 2×ATR, 價×0.88)
@@ -46,16 +46,23 @@ def days_since_high(ohlc: dict, look: int = 60) -> int | None:
     return seg[::-1].index(max(seg))
 
 
+# 日圓成交額門檻（原本係美元數字，按 1 美元 ≈ 150 日圓換算）
+LIQ_GREAT = 7.5e9   # 75 億円
+LIQ_OK = 1.5e9      # 15 億円
+LIQ_THIN = 3e8      #  3 億円
+LIQ_POOR = 7.5e7    # 7500 萬円
+
+
 def liquidity_tier(dv: float | None) -> tuple[str, str]:
     if dv is None:
         return "na", "—"
-    if dv >= 50e6:
+    if dv >= LIQ_GREAT:
         return "great", "充足"
-    if dv >= 10e6:
+    if dv >= LIQ_OK:
         return "ok", "可以"
-    if dv >= 2e6:
+    if dv >= LIQ_THIN:
         return "thin", "偏薄"
-    if dv >= 0.5e6:
+    if dv >= LIQ_POOR:
         return "poor", "差"
     return "dead", "買唔到"
 
@@ -102,10 +109,10 @@ def compute_row(row: dict) -> dict | None:
             flags.append(["extreme", f"日波幅 {atr_pct:.0f}%"])
         elif atr_pct >= 6:
             flags.append(["warn", f"日波幅 {atr_pct:.1f}%"])
-    if dv is not None and dv < 2e6:
+    if dv is not None and dv < LIQ_THIN:
         flags.append(["extreme", "流動性差"])
     if ds is not None and ds >= 26:
-        flags.append(["warn", f"{ds}日前破頂 已老化"])
+        flags.append(["warn", f"{ds}日前創60日高 已老化"])
 
     # 倉位（本金 $100,000、風險 1%）
     pos = None

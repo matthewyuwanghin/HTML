@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -22,11 +23,13 @@ sys.path.insert(0, str(HERE))
 import numpy as np  # noqa: E402
 import export_daily as ed  # noqa: E402
 from app import backtest as bt  # noqa: E402
+from app import data as data_mod  # noqa: E402
 from app import market as mkt  # noqa: E402
 from app import profile as prof_mod  # noqa: E402
+from app import quality  # noqa: E402
 from app import screener as sc  # noqa: E402
 from app import trade as trade_mod  # noqa: E402
-from app.patterns import get_weights  # noqa: E402
+from app.patterns import get_weights, set_weights, weighted_resonance  # noqa: E402
 from app.universe import DEFAULT_UNIVERSE, JP_COMPANY_NAMES  # noqa: E402
 from app.version import VERSION  # noqa: E402
 from local_charts import render_chart_webp  # noqa: E402
@@ -84,6 +87,27 @@ def _run_backtest(tickers: list[str]) -> tuple[dict | None, dict]:
     except Exception as exc:  # noqa: BLE001
         print(f"      ⚠️ 日股回測失敗，改用上次日股回測權重：{exc}", flush=True)
         return _fallback_backtest()
+
+
+def _repair(hist: dict) -> dict[str, list[str]]:
+    """補返 Yahoo 漏咗嘅交易日。回傳「一日升跌」唔可信嘅 {ticker: [缺咗嘅 MM-DD]}。"""
+    snaps = quality.load_snapshots(
+        [OUT / "latest.json", *sorted(HIST.glob("*.json"), reverse=True)[:10]])
+    before = {t: set(df.index.date) for t, df in hist.items()}
+    unresolved = quality.repair_gaps(
+        hist, snaps, refetch=lambda t: data_mod.get_history(t, period=sc.PERIOD, refresh=True))
+    for t, df in hist.items():
+        added = sorted(set(df.index.date) - before[t])
+        if added:
+            print(f"      🔧 {t} 補返 {', '.join(d.isoformat() for d in added)}", flush=True)
+    broken = {}
+    for t, days in unresolved.items():
+        print(f"      ⚠️ {t} 仍然缺 {', '.join(d.isoformat() for d in days)}", flush=True)
+        dates = hist[t].index.date
+        late = [d for d in days if len(dates) > 1 and d > dates[-2]]
+        if late:
+            broken[t] = [d.strftime("%m-%d") for d in late]
+    return broken
 
 
 def _streak(cond: list[bool]) -> int:
@@ -219,7 +243,9 @@ def main() -> int:
         tickers = list(tickers) + [BENCHMARK]
     print(f"[1/5] 掃描 {len(tickers)} 隻日股（真實 yfinance 數據）…", flush=True)
 
-    data = sc.screen(tickers, force=True)
+    hist = data_mod.bulk_history(tickers, period=sc.PERIOD, refresh=True)
+    broken = _repair(hist)
+    data = sc.screen(tickers, force=True, hist=hist)
     rows = data.get("rows", [])
     errors = data.get("errors", [])
     print(f"      ✅ {len(rows)} 隻有評分，{len(errors)} 隻失敗", flush=True)
@@ -230,8 +256,13 @@ def main() -> int:
     else:
         bt_summary, weights = _run_backtest(tickers)
 
+    # 掃描嗰陣仲未有今次回測嘅權重，加權共振要重計。
+    set_weights(weights)
+    for row in rows:
+        score = weighted_resonance(row.get("patterns") or [])["score"]
+        row["weighted_resonance"] = row["resonance_weighted"] = score
+
     print("[3/5] 計 OHLC / 頂底 / 交易指標 / 籌碼分布 …", flush=True)
-    hist = ed.bulk_history([r["ticker"] for r in rows], period=ed.PERIOD_FOR_CHART)
     if not args.no_sectors:
         try:
             mkt.load_sector_cache()
@@ -253,6 +284,10 @@ def main() -> int:
         t = trade_mod.compute_row(clean)
         if t:
             clean.update(t)
+        if clean["ticker"] in broken:  # 缺日：寧願唔顯示，都唔好顯示兩日升跌
+            clean["change_pct"] = None
+            clean.setdefault("flags", []).append(
+                ["warn", f"缺 {'、'.join(broken[clean['ticker']])} 數據"])
         pf = prof_mod.compute_profile(clean)
         if pf:
             clean["prof"] = pf
@@ -266,6 +301,8 @@ def main() -> int:
     payload = {
         "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "date": today,
+        "price_date": Counter(df.index[-1].date() for df in hist.values())
+                      .most_common(1)[0][0].isoformat(),
         "version": VERSION + "-jp",
         "universe": len(tickers),
         "scored": len(payload_rows),

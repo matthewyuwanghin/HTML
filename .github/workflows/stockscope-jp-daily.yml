@@ -4,9 +4,9 @@ name: StockScope 形態評分 JP
 # 美股原站 stockscope/ 同佢自己嘅 stockscope.yml 完全唔郁。
 on:
   schedule:
-    # 11:27 HKT (UTC+8) = 03:27 UTC.
+    # 07:37 UTC = 16:37 東京 = 15:37 HKT，喺東證 15:30 收市之後，唔會出半日數據。
     # 刻意唔喺整點，避開 GitHub Actions scheduled-job congestion。
-    - cron: '27 3 * * *'
+    - cron: '37 7 * * *'
   workflow_dispatch:
 
 permissions:
@@ -64,12 +64,17 @@ jobs:
           s = Path('index.html').read_text(encoding='utf-8')
           assert '全部日股' in s, 'hero 唔係日股'
           assert '全部美股' not in s, 'hero 仍然係美股'
-          assert '11:27' in s, '頁尾更新時間唔啱'
+          assert '收市價日期' in s, '頁尾冇收市價日期'
           m = re.search(r'window\.__DATA__=(\{.*?\});</script>', s, re.S)
           assert m, '搵唔到 window.__DATA__'
           d = json.loads(m.group(1))
           assert d['scored'] >= 150, f"股票太少：{d['scored']}"
           assert d['errors'] == 0, f"有抓取失敗：{d['errors']}"
+          sys.path.insert(0, '.')
+          from app.quality import last_complete_date
+          assert d['price_date'] <= last_complete_date().isoformat(), f"{d['price_date']} 未收市就出數"
+          broken = [r['ticker'] for r in d['rows'] if r.get('change_pct') is None]
+          assert len(broken) <= len(d['rows']) // 10, f"太多股票缺日數據：{broken[:10]}"
           charts = list(Path('data/charts').glob('*.webp'))
           assert len(charts) >= 150, f"圖太少：{len(charts)}"
           zh = re.search(r'var PATTERN_ZH = (\{.*?\});', s, re.S)
@@ -92,6 +97,11 @@ jobs:
           assert all('pattern_since' in r for r in d['rows'] if r.get('patterns')), '形態首見日未寫入 row'
           print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
           PY
+
+      - name: Smoke-test the page's JavaScript
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix /tmp/smoke jsdom@24
+          NODE_PATH=/tmp/smoke/node_modules node .github/scripts/stockscope-jp-smoke.js stockscope-jp/index.html
 
       - name: Verify US StockScope untouched
         run: |

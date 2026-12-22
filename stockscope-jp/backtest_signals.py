@@ -204,6 +204,12 @@ def main():
         'method': 'JP=160日OHLC；事件後5/10個交易日收升勝率，冷卻期10–15 bars；只用日股數據',
         'jp': _run(jp_series),
     }
+    # 樣本期間（頁面要講明勝率只係用幾多數據計）
+    longest = max((r.get('ohlc') or {} for r in latest.get('rows', [])),
+                  key=lambda o: len(o.get('t') or []), default={})
+    days = longest.get('t') or []
+    if len(days) > 11:
+        stats['jp']['window'] = [days[1], days[-11]]
     (DATA / 'signals_stats.json').write_text(
         json.dumps(stats, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 

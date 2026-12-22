@@ -567,12 +567,21 @@ var PAT_KEY=['Cup and Handle','Double Bottom','Inverse Head and Shoulders','Bull
 
 var _sigStats=null;
 function sigStats(){if(_sigStats===null){try{_sigStats=window.__SIGSTATS__||null;}catch(e){_sigStats=null;}}return _sigStats;}
-function _stWin(st){return st&&st.win10!=null?(' · 歷史10日升 '+Math.round(st.win10)+'%（n='+st.n10+'）'):'';}
-function _wByLift(w,st,base){
-  if(!st||!st.n10||st.n10<80)return w;
-  var lift=st.win10-((base&&base.win10!=null)?base.win10:50);
-  var adj=lift>=5?2:lift>=2?1:lift<=-5?-2:lift<=-2?-1:0;
-  return Math.max(1,Math.min(9,w+adj));
+// 有歷史統計嘅訊號：按實際勝率同平均比較，決定放「利好」定「利淡」。
+// 相差少過 2 個百分點當冇優勢（留喺原本嗰邊，但講明）。
+function _stItem(side,text,flipText,st,base,w){
+  var b=base&&base.win10;
+  if(!st||st.win10==null||!st.n10||st.n10<80||b==null)return [side,text,w];
+  var lift=st.win10-b,win=Math.round(st.win10),avg=Math.round(b);
+  if(Math.abs(lift)<2)return [side,text+' · 歷史同平均差唔多（'+win+'% vs '+avg+'%）',w];
+  var s=lift>0?'P':'N';
+  return [s,(s===side?text:flipText)+' · 歷史10日升 '+win+'%（平均 '+avg+'%）',Math.min(9,w+(Math.abs(lift)>=5?2:1))];
+}
+// 收市價有冇真係破咗之前 60 日收市高位（同回測 breakout60 一樣定義）
+function _closeBreak(r,ago){
+  var c=r.ohlc&&r.ohlc.c;if(!c)return false;
+  var i=c.length-1-ago;
+  return i>=60&&c[i]>Math.max.apply(null,c.slice(i-60,i));
 }
 function _patStat(name){
   var bt=(DATA&&DATA.backtest)||{},arr=bt.pattern_stats||bt.top_patterns||[];
@@ -635,11 +644,14 @@ function usAnalyze(r){
   var _ss1=sigStats()&&sigStats().jp,_sg1=_ss1&&_ss1.signals,_bs1=_ss1&&_ss1.baseline;
   function P(t,w){if(t)pos.push([t,w]);}
   function N(t,w){if(t)neg.push([t,w]);}
+  function X(it){(it[0]==='P'?P:N)(it[1],it[2]);}
   if(r.ds!=null){
-    if(r.ds===0){var _st0=_sg1&&_sg1.breakout60;P('今日破頂創新高'+_stWin(_st0),_wByLift(9,_st0,_bs1));}
-    else if(r.ds<=2){var _st0b=_sg1&&_sg1.breakout60;P('剛破頂 '+r.ds+' 日，新鮮度高'+_stWin(_st0b),_wByLift(8,_st0b,_bs1));}
-    else if(r.ds<=10)P(r.ds+' 日前破頂，趨勢仲新鮮',6);
-    else if(r.ds>=40)N('距上次破頂已 '+r.ds+' 日，趨勢轉弱',5);
+    if(r.ds<=2){
+      var _t0=r.ds===0?'今日創 60 日新高':r.ds+' 日前創 60 日新高';
+      X(_stItem('P',_t0,_t0,_closeBreak(r,r.ds)?(_sg1&&_sg1.breakout60):null,_bs1,r.ds===0?9:8));
+    }
+    else if(r.ds<=10)P(r.ds+' 日前創 60 日新高，趨勢仲新鮮',6);
+    else if(r.ds>=40)N('距上次 60 日新高已 '+r.ds+' 日，趨勢轉弱',5);
   }
   if(r.d_ma50!=null){
     if(r.d_ma50>=30)N('距 MA50 '+pct(r.d_ma50)+'，拉得太遠',8);
@@ -649,10 +661,11 @@ function usAnalyze(r){
     else N('跌穿 MA50 '+pct(r.d_ma50)+'，明顯弱勢',9);
   }
   if(r.rsi!=null){
-    if(r.rsi>=75){var _st3=_sg1&&_sg1.rsi_hi;N('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調'+_stWin(_st3),_wByLift(8,_st3,_bs1));}
+    var _rv='RSI '+(+r.rsi).toFixed(0);
+    if(r.rsi>=75)X(_stItem('N',_rv+' 過熱，小心回調',_rv+' 超買區',_sg1&&_sg1.rsi_hi,_bs1,8));
     else if(r.rsi>=55)P('RSI '+(+r.rsi).toFixed(0)+' 偏強',5);
     else if(r.rsi>=30&&r.rsi<45)N('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
-    else if(r.rsi<30){var _st8=_sg1&&_sg1.rsi_lo;P('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈'+_stWin(_st8),_wByLift(4,_st8,_bs1));}
+    else if(r.rsi<30)X(_stItem('P',_rv+' 超賣，或者會有反彈',_rv+' 超賣區',_sg1&&_sg1.rsi_lo,_bs1,4));
   }
   if(r.rr!=null&&isFinite(r.rr)){
     if(r.rr>=1.8)P('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
@@ -677,8 +690,8 @@ function usAnalyze(r){
   else if(_lbl==='下跌趨勢')N('趨勢標籤：下跌趨勢',5);
   var _mc=usMacdCross(r);
   if(_mc&&_mc.ago<=10){
-    if(_mc.dir==='up'){var _stm=_sg1&&_sg1.macd_up;P('MACD 剛金叉（'+_mc.ago+' 日前）'+_stWin(_stm),_wByLift(6,_stm,_bs1));}
-    else{var _stm2=_sg1&&_sg1.macd_dn;N('MACD 剛死叉（'+_mc.ago+' 日前）'+_stWin(_stm2),_wByLift(6,_stm2,_bs1));}
+    var _mu=_mc.dir==='up',_tm='MACD 剛'+(_mu?'金叉':'死叉')+'（'+_mc.ago+' 日前）';
+    X(_stItem(_mu?'P':'N',_tm,_tm,_sg1&&(_mu?_sg1.macd_up:_sg1.macd_dn),_bs1,6));
   }
   if(r.w52_high!=null&&r.w52_low!=null&&r.price!=null&&r.w52_high>r.w52_low){
     var _wp=Math.round((r.price-r.w52_low)/(r.w52_high-r.w52_low)*100);
@@ -702,13 +715,13 @@ function usAnalyze(r){
 
   var _m50=usMa50Cross(r);
   if(_m50&&_m50.ago<=10){
-    if(_m50.dir==='up'){var _st4=_sg1&&_sg1.ma50_up;P('啱啱站上 MA50（'+_m50.ago+' 日前）'+_stWin(_st4),_wByLift(5,_st4,_bs1));}
-    else{var _st5=_sg1&&_sg1.ma50_dn;N('啱啱跌穿 MA50（'+_m50.ago+' 日前）'+_stWin(_st5),_wByLift(6,_st5,_bs1));}
+    var _au=_m50.dir==='up',_ta=(_au?'啱啱站上':'啱啱跌穿')+' MA50（'+_m50.ago+' 日前）';
+    X(_stItem(_au?'P':'N',_ta,_ta,_sg1&&(_au?_sg1.ma50_up:_sg1.ma50_dn),_bs1,_au?5:6));
   }
   var _obv=usObvDivergence(r);
   if(_obv){
-    if(_obv.type==='bear'){var _st6=_sg1&&_sg1.obv_bear;N('量價背離：股價貼近高位但 OBV 冇跟上'+_stWin(_st6),_wByLift(6,_st6,_bs1));}
-    else{var _st7=_sg1&&_sg1.obv_bull;P('量價底背離：股價新低但 OBV 企穩'+_stWin(_st7),_wByLift(5,_st7,_bs1));}
+    var _ob=_obv.type==='bear',_to=_ob?'量價背離：股價貼近高位但 OBV 冇跟上':'量價底背離：股價新低但 OBV 企穩';
+    X(_stItem(_ob?'N':'P',_to,_to,_sg1&&(_ob?_sg1.obv_bear:_sg1.obv_bull),_bs1,_ob?6:5));
   }
   var vt=usVolTrend(r);
   if(vt&&vt.dir!=null){
@@ -763,7 +776,8 @@ function usPanelHtml(r){
   if(_br!=null)metas.push('大市廣度：<b>'+_br+'%</b> 股票企喺 MA50 之上');
   if(v.vt&&v.vt.ratio>=1.5)metas.push('近 5 日量能 <b>'+v.vt.ratio.toFixed(1)+'x</b>（對比之前 4 週均量）');
   if(metas.length)h+='<div class="ai-mt">'+metas.join('<br>')+'</div>';
-  h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議</div></div>';
+  var _jp=sigStats()&&sigStats().jp,_wd=_jp&&_jp.window;
+  h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議'+(_wd?('<br>歷史勝率只用 '+_wd[0]+' 至 '+_wd[1]+' 嘅訊號計（唔夠 1 年）'):'')+'</div></div>';
   return h;
 }
 window.usPanelHtml=usPanelHtml;
@@ -1137,8 +1151,8 @@ function drawCards(rows){
        '<div class="met-s">\u8dddMA50 '+(r.d_ma50==null?'\u2014':pct(r.d_ma50))+'</div></div>';
     var fC = r.ds==null?'var(--faint)':r.ds<=2?'#4ade80':r.ds<=5?'#86efac':
              r.ds<=10?'#a3e635':r.ds<=25?'#fbbf24':'#f87171';
-    var fSub = r.ds==null?'\u2014':r.ds===0?'\u4eca\u65e5\u7834\u9802':
-               r.ds<=2?'\u525b\u7834\u9802':r.ds<=10?'\u4ef2\u65b0\u9bae':
+    var fSub = r.ds==null?'\u2014':r.ds===0?'今日 60 日新高':
+               r.ds<=2?'剛創 60 日新高':r.ds<=10?'\u4ef2\u65b0\u9bae':
                r.ds<=25?'\u958b\u59cb\u820a':'\u5df2\u8001\u5316';
     h+='<div class="met"><div class="met-k">C. \u65b0\u9bae\u5ea6</div>'+
        '<div class="met-v" style="color:'+fC+'">'+(r.ds==null?'\u2014':r.ds+'\u65e5')+'</div>'+
@@ -1320,10 +1334,12 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       .map(([k,v])=>(G[k]||k)+' \u00d7'+v).join(' \u00b7 ');
     $('#note').style.display='block';
     $('#note').innerHTML='<b>\u56de\u6e2c\u52a0\u6b0a\u5171\u632f</b> \u2014 \u6700\u9ad8\u6b0a\u91cd\uff1a'+ws+
-      (b?'\u3002\u57fa\u6e96\u4e2d\u4f4d\u6578 '+b.median+'%\uff0c\u52dd\u7387 '+b.win+'%\uff08n='+b.n.toLocaleString()+'\uff09':'')+'\u3002';
+      (b?'\u3002\u57fa\u6e96\u4e2d\u4f4d\u6578 '+b.median+'%\uff0c\u52dd\u7387 '+b.win+'%\uff08n='+b.n.toLocaleString()+'\uff09':'')+'\u3002'+
+      '<br>回測權重只用喺「共振」分；「評分」只按均線、RSI、MACD、52 週位置同 OBV 計，唔包形態。';
   }
   $('#foot').innerHTML='StockScope JP v'+DATA.version+' · 資料時間 '+DATA.generated+
-    '<br>自動更新：每日 11:27（香港時間）'+
+    (DATA.price_date?('<br>收市價日期：'+DATA.price_date):'')+
+    '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="https://matthewyuwanghin.github.io/HTML/stockscope/index.html">→ 返美股版 StockScope</a>'+
     '<br><a href="index.html">← 返日股版主頁</a>';
 })();
@@ -1355,7 +1371,7 @@ def build():
         'stroke-width="2.6" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7"/>'
         '<circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>'
         'StockScope JP</div>\n'
-        f'  <span class="pill">● {html.escape(d["date"])}</span>\n'
+        f'  <span class="pill">● {html.escape(d["price_date"] + " 收市" if d.get("price_date") else d["date"])}</span>\n'
         '  <div class="spacer"></div>\n'
         '  <button class="icon-btn" id="theme" title="切換主題">'
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
@@ -1366,7 +1382,7 @@ def build():
         '<main class="wrap">\n'
         '  <div class="hero">\n'
         '    <h1>全部日股 · 形態評分</h1>\n'
-        '    <div class="sub">45 個技術形態 · 8 維度共振 · 回測加權評分 · 每日 11:27 自動更新</div>\n'
+        '    <div class="sub">45 個技術形態 · 8 維度回測加權共振 · 技術指標評分 · 每日收市後自動更新</div>\n'
         '  </div>\n'
         '  <div id="regime"></div>\n'
         '  <div class="stats" id="stats"></div>\n'
@@ -1381,7 +1397,7 @@ def build():
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
         '      <button class="chip" data-f="goodrr"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg> \u98a8\u96aa\u56de\u5831\u597d</button>\n'
-        '      <button class="chip" data-f="fresh">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
+        '      <button class="chip" data-f="fresh" title="5 個交易日內創過 60 日新高">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
         '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
