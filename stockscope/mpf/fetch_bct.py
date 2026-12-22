@@ -131,12 +131,16 @@ def build_funds(history_days: int = 260, with_tech: bool = True,
     prev_jan1 = f"{today.year - 1}-01-01"
     if start > prev_jan1:
         start = prev_jan1
-    uniq: dict[str, str] = {}
+    # ⚠ 同一個 code 喺唔同計劃可以有唔同嘅單位價格序列（例如 BCGF 喺
+    #   「積金之選」同「行業計劃」NAV 同曆年回報都唔同）— 一定要用
+    #   (code, scheme_id) 做 key；淨用 code 其中一個計劃會攞錯另一個嘅
+    #   NAV / history / YTD
+    uniq: dict[tuple[str, str], None] = {}
     for f in funds:
-        uniq.setdefault(f["code"], f["scheme_id"])
-    prices: dict[str, list] = {}
+        uniq.setdefault((f["code"], f["scheme_id"]), None)
+    prices: dict[tuple[str, str], list] = {}
     with cf.ThreadPoolExecutor(max_workers=6) as ex:
-        futs = {ex.submit(fetch_price, c, s_, start): c for c, s_ in uniq.items()}
+        futs = {ex.submit(fetch_price, c, s_, start): (c, s_) for c, s_ in uniq}
         done = 0
         for fut in cf.as_completed(futs):
             c = futs[fut]
@@ -153,7 +157,7 @@ def build_funds(history_days: int = 260, with_tech: bool = True,
     dec31 = f"{today.year - 1}-12-31"
     out = []
     for f in funds:
-        full = sorted(prices.get(f["code"]) or [])
+        full = sorted(prices.get((f["code"], f["scheme_id"])) or [])
         hist = full
         if history_days and len(hist) > history_days:
             hist = hist[-history_days:]
@@ -230,13 +234,14 @@ def main() -> int:
     if start > prev_jan1:
         start = prev_jan1
 
+    # ⚠ 同 build_funds：(code, scheme_id) 先係唯一 key（見上註釋）
     uniq = {}
     for f in funds:
-        uniq.setdefault(f["code"], f["scheme_id"])
+        uniq.setdefault((f["code"], f["scheme_id"]), None)
 
-    prices: dict[str, list] = {}
+    prices: dict[tuple[str, str], list] = {}
     with cf.ThreadPoolExecutor(max_workers=6) as ex:
-        futs = {ex.submit(fetch_price, c, s, start): c for c, s in uniq.items()}
+        futs = {ex.submit(fetch_price, c, s, start): (c, s) for c, s in uniq}
         done = 0
         for fut in cf.as_completed(futs):
             c = futs[fut]
@@ -252,7 +257,7 @@ def main() -> int:
     dec31 = f"{today.year - 1}-12-31"
     out = []
     for f in funds:
-        full = sorted(prices.get(f["code"]) or [])
+        full = sorted(prices.get((f["code"], f["scheme_id"])) or [])
         hist = full
         if args.history and len(hist) > args.history:
             hist = hist[-args.history:]

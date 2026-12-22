@@ -408,6 +408,11 @@ def main() -> int:
                 if not f.get("asset"):
                     f["asset"] = _asset(f.get("asset_class_full") or "")
                 n, cls = _nkey(f.get("name"))
+                if not cls and f.get("unit_class"):
+                    # BCT build_funds 嘅名冇單位類別後綴（例如「景順亞洲股票基金」），
+                    # 要靠 unit_class 欄位（H/I/A/D）揀啱 MPFA 嗰個類別；
+                    # 淨靠名會攞到第一個候選（A/D 類）嘅曆年回報/FER/規模，錯晒成個類別
+                    cls = str(f.get("unit_class") or "").strip().upper()
                 c = [d for d in mpfa_bct
                      if _nkey(d.get("name"))[0] == n
                      and (_skey(d.get("scheme")) in _skey(f.get("scheme"))
