@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import sys
@@ -214,7 +215,7 @@ def _build_charts(rows: list[dict], hist: dict) -> dict:
                 pass
     print(f"      ✅ {len(tickers)}/{len(rows)} 張  {total_bytes / 1024:.0f} KB", flush=True)
     return {
-        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
         "fmt": "webp",
         "lossless": True,
         "size": [932, 438],
@@ -299,7 +300,7 @@ def main() -> int:
     _update_pattern_state(payload_rows, today)
 
     payload = {
-        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
         "date": today,
         "price_date": Counter(df.index[-1].date() for df in hist.values())
                       .most_common(1)[0][0].isoformat(),
