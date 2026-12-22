@@ -68,6 +68,12 @@ def _run_backtest(tickers: list[str]) -> tuple[dict | None, dict]:
                 report.get("patterns", []),
                 key=lambda p: -(p.get("d20", {}).get("median") or -999),
             )[:15],
+            "pattern_stats": [
+                {"pattern": p.get("pattern"), "name_zh": p.get("name_zh"),
+                 "d10": {"win": (p.get("d10") or {}).get("win"),
+                         "n": (p.get("d10") or {}).get("n")}}
+                for p in report.get("patterns", []) if p.get("pattern")
+            ],
             "grades": {g: sum(1 for p in report.get("patterns", [])
                               if p.get("grade") == g)
                        for g in ("A", "B", "C", "D", "?")},
@@ -78,6 +84,86 @@ def _run_backtest(tickers: list[str]) -> tuple[dict | None, dict]:
     except Exception as exc:  # noqa: BLE001
         print(f"      ⚠️ 日股回測失敗，改用上次日股回測權重：{exc}", flush=True)
         return _fallback_backtest()
+
+
+def _streak(cond: list[bool]) -> int:
+    n = 0
+    for x in reversed(cond):
+        if x:
+            n += 1
+        else:
+            break
+    return n
+
+
+def _cross_ago(a: list, b: list) -> int | None:
+    ago = None
+    for i in range(1, min(len(a), len(b))):
+        if a[i] is None or b[i] is None or a[i - 1] is None or b[i - 1] is None:
+            continue
+        if a[i - 1] < b[i - 1] and a[i] >= b[i]:
+            ago = len(a) - 1 - i
+    return ago
+
+
+def _pattern_seed_age(name: str, row: dict) -> int:
+    """首次部署時用可得嘅 OHLC 訊號估形態年齡，之後每日用持久 state 追蹤。"""
+    o = row.get("ohlc") or {}
+    c = o.get("c") or []
+    try:
+        if name == "MACD Crossover" and o.get("m") and o.get("sg"):
+            return _cross_ago(o["m"], o["sg"]) or 0
+        if name == "Golden Cross" and o.get("s50") and o.get("s200"):
+            return _cross_ago(o["s50"], o["s200"]) or 0
+        if name == "52-Week High Breakout":
+            return int(row.get("ds") or 0)
+        if name == "Above 20 MA" and o.get("s20"):
+            return _streak([a is not None and b is not None and a > b for a,b in zip(c,o["s20"])])
+        if name == "Above 50 MA" and o.get("s50"):
+            return _streak([a is not None and b is not None and a > b for a,b in zip(c,o["s50"])])
+        if name == "Price Above MAs" and o.get("s20") and o.get("s50"):
+            return _streak([a is not None and b is not None and d is not None and a>b and a>d
+                            for a,b,d in zip(c,o["s20"],o["s50"])])
+    except Exception:
+        return 0
+    return 0
+
+
+def _update_pattern_state(rows: list[dict], today: str) -> None:
+    """Persist first-seen dates for active pattern signals; a disappeared pattern resets."""
+    import datetime as dt
+    path = OUT / "pattern_state.json"
+    try:
+        prev = json.loads(path.read_text(encoding="utf-8")).get("tickers", {}) if path.exists() else {}
+    except Exception:
+        prev = {}
+    try:
+        today_d = dt.date.fromisoformat(today)
+    except ValueError:
+        today_d = dt.date.today()
+    next_state = {}
+    for row in rows:
+        ticker = row.get("ticker")
+        patterns = row.get("patterns") or []
+        if not ticker:
+            continue
+        old = prev.get(ticker) or {}
+        entry, ages = {}, {}
+        for pat in patterns:
+            since = old.get(pat)
+            if not since:
+                age = max(0, min(365, int(_pattern_seed_age(pat, row))))
+                since = (today_d - dt.timedelta(days=age)).isoformat()
+            entry[pat] = since
+            try:
+                ages[pat] = max(0, (today_d - dt.date.fromisoformat(since)).days)
+            except ValueError:
+                ages[pat] = 0
+        row["pattern_since"] = ages
+        if entry:
+            next_state[ticker] = entry
+    path.write_text(json.dumps({"updated": today, "tickers": next_state},
+                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def _build_charts(rows: list[dict], hist: dict) -> dict:
@@ -174,6 +260,8 @@ def main() -> int:
 
     if args.top:
         payload_rows = payload_rows[: args.top]
+
+    _update_pattern_state(payload_rows, today)
 
     payload = {
         "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),

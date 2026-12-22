@@ -52,6 +52,7 @@ jobs:
           mkdir -p "$MPLCONFIGDIR"
           cd stockscope-jp
           python3 export_daily_jp.py --limit 0
+          python3 backtest_signals.py
           python3 build_page.py
 
       - name: Verify generated JP page
@@ -81,7 +82,15 @@ jobs:
           assert "return {key:'pattern_count',dir:-1};" in s, '預設排序唔係形態數量'
           assert 'id="sssSort"' in s, '冇排序選擇器'
           assert 'function usPanelHtml' in s and '🤖 AI 分析' in s, 'AI 分析 panel 唔見咗'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 + AI 分析 OK")
+          for feature in ['function usObvDivergence', 'function usMacdCross', 'function usMarket', 'pattern_since', 'window.__SIGSTATS__', '每 1% 風險倉位', '大市廣度']:
+              assert feature in s, f'AI 分析缺少功能：{feature}'
+          assert s.count('window.usPanelHtml(r)') >= 2, '圖表 modal 冇 AI 分析 panel'
+          sig = json.loads(Path('data/signals_stats.json').read_text(encoding='utf-8'))
+          assert sig.get('jp') and sig['jp'].get('signals'), '日股訊號勝率統計缺失'
+          state = json.loads(Path('data/pattern_state.json').read_text(encoding='utf-8'))
+          assert state.get('tickers'), '日股形態追蹤狀態缺失'
+          assert all('pattern_since' in r for r in d['rows'] if r.get('patterns')), '形態首見日未寫入 row'
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
           PY
 
       - name: Verify US StockScope untouched
