@@ -80,6 +80,11 @@ def volume_profile(ohlc: dict, n_bins: int = 20) -> list[list[float]] | None:
     ]
 
 
+# 圖表期內最高價係現價呢個倍數或以上（暴跌 / 合股調整）→ 20 個價位箱每個
+# 都闊過現價一半，籌碼分布冇意義（SXTC 出過 POC $14,640、現價 $0.71）
+DISTORTED_RATIO = 10
+
+
 def compute_profile(row: dict) -> dict | None:
     """計一隻股票嘅籌碼分布指標。"""
     ohlc = row.get("ohlc") or {}
@@ -87,6 +92,8 @@ def compute_profile(row: dict) -> dict | None:
     if not c or len(c) < 30:
         return None
     price = float(row["price"])
+    if price > 0 and ohlc.get("h") and max(ohlc["h"]) >= DISTORTED_RATIO * price:
+        return {"distorted": True}
 
     vp = volume_profile(ohlc, 20)
     if not vp:

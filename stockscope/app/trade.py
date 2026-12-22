@@ -44,6 +44,21 @@ def _atr(ohlc: dict, n: int = 14) -> float | None:
     return st.mean(trs)
 
 
+def _atr_pct(ohlc: dict, price: float, atr: float | None, n: int = 14) -> float | None:
+    """日波幅 %（ATR ÷ 現價）。
+
+    如果 14 日內股價跌超過一半（暴跌），用跌市前嘅波幅除跌完嘅現價會出到
+    2000% 呢類數字 → 改用「每日波幅 ÷ 前一日收市價」嘅平均。
+    """
+    if not atr or price <= 0:
+        return None
+    h, l, c = ohlc["h"], ohlc["l"], ohlc["c"]
+    if max(c[-n - 1:-1]) < 2 * price:
+        return atr / price * 100
+    return st.mean([max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) / c[i - 1]
+                    for i in range(len(c) - n, len(c)) if c[i - 1]]) * 100
+
+
 def _dollar_vol(ohlc: dict, n: int = 20, in_usd: bool = False) -> float | None:
     """in_usd=True：成交量本身已經係美元（Yahoo 嘅加密貨幣），唔好再乘價。"""
     c, v = ohlc.get("c"), ohlc.get("v")
@@ -84,7 +99,7 @@ def compute_row(row: dict) -> dict | None:
     price = float(row["price"])
 
     A = _atr(ohlc)
-    atr_pct = A / price * 100 if A else None
+    atr_pct = _atr_pct(ohlc, price, A)
     kind = row.get("type")
     is_index = kind == "index"                      # 板塊指數：唔可以直接買賣
     vol = row.get("volatility")

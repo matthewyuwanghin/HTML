@@ -1146,7 +1146,10 @@ function tdxWrap(r){
 
 function profPanel(r){
   var pf=r.prof;
-  if(r.cash_like||!pf||!pf.vp||!pf.vp.length)return '';
+  if(r.cash_like||!pf)return '';
+  if(pf.distorted)return '<div class="vp"><div class="vp-hd"><span class="vp-t">籌碼分布</span></div>'+
+    '<div class="vp-sum">過去 '+((r.ohlc&&r.ohlc.c)||[]).length+' 日最高價係現價 10 倍以上（暴跌或者合股調整），舊價位冇參考價值，所以籌碼分布同大資金圖唔顯示。</div></div>';
+  if(!pf.vp||!pf.vp.length)return '';
   var vp=pf.vp, price=r.price;
   var MOB = window.innerWidth <= 560;
   if(MOB && vp.length > 12){
@@ -1239,6 +1242,7 @@ function drawRegime(){
 function dragonPanel(r, HH){
   var o=r.ohlc;
   if(r.cash_like||!o||!o.c||o.c.length<30)return '';
+  if(r.prof&&r.prof.distorted)return '';   // 呢個指標跟股價放大，舊價位失真就唔畫
   var C=o.c, Hi=o.h||C, Lo=o.l||C, n=C.length, i, k;
   var rsv=[], d1=[], d2=[], m5=[];
   for(i=0;i<n;i++){

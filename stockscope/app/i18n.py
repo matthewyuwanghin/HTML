@@ -454,7 +454,7 @@ PATTERN_HELP = {
     "Three White Soldiers": "連續三根上升陽燭，逐步走高，升勢穩定。",
     "Bullish Harami": "今日細陽燭被昨日大陰燭包住，跌勢放緩可能反轉。",
     "Piercing Line": "今日陽燭升穿昨日陰燭中位，買方開始反擊。",
-    "52-Week High Breakout": "接近或突破一年高位，代表長線強勢。",
+    "52-Week High Breakout": "收市價升穿之前一年嘅高位，代表長線強勢。",
     "Consolidation Breakout": "橫行整理後向上突破，通常有新一輪走勢。",
     "Pullback to Support": "上升趨勢中回調到 20 日均線附近，係較好嘅入市位。",
     "Uptrend": "股價高於一個月前，整體趨勢向上。",
