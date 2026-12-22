@@ -362,6 +362,40 @@ border-radius:1px;box-shadow:0 0 3px rgba(255,255,255,.7)}
 font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
 .vp-ft b{color:#cbd5e1;font-weight:700}
 .vp-sum{margin:6px 0 0;font-size:10px;color:#94a3b8;line-height:1.5}
+/* ===== AI 分析（圖表下便）===== */
+.ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);
+border:1px solid rgba(91,141,239,.18);border-left:3px solid #94a3b8;border-radius:9px;
+font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
+.ai-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.ai-t{font-size:11px;font-weight:800;color:var(--text);letter-spacing:.03em;white-space:nowrap}
+.ai-v{font-size:12.5px;font-weight:800;white-space:nowrap}
+.ai-sc{font-size:10px;font-weight:700;color:var(--faint);white-space:nowrap}
+.ai-b{padding:1px 0}
+.ai-d{margin-top:4px;font-size:9px;color:var(--faint)}
+/* ===== AI 分析 v2 ===== */
+.ai-sub{display:flex;gap:10px;margin:5px 0 3px}
+.ai-sub-i{flex:1;min-width:0}
+.ai-sub-k{display:flex;justify-content:space-between;align-items:baseline;font-size:9.5px;color:var(--faint);margin-bottom:2px}
+.ai-sub-k b{font-size:10.5px}
+.ai-sub-bar{height:5px;border-radius:3px;background:rgba(148,163,184,.28);overflow:hidden}
+.ai-sub-f{display:block;height:100%;border-radius:3px}
+.ai-cols{display:flex;gap:12px;margin-top:5px}
+.ai-col{flex:1;min-width:0}
+.ai-col-h{font-size:10px;font-weight:800;margin-bottom:1px}
+.ai-col-p{color:#16a34a}
+.ai-col-n{color:#dc2626}
+.ai-col div{font-size:10.5px;line-height:1.5}
+.ai-mt{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(91,141,239,.25);font-size:10.5px;color:var(--muted,#8a94a6);line-height:1.55}
+.ai-mt b{color:var(--text)}
+.ai-w{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:99px;vertical-align:1px;margin-left:6px;white-space:nowrap}
+.ai-w-r{background:rgba(239,68,68,.16);color:#dc2626}
+.ai-w-o{background:rgba(245,158,11,.18);color:#b45309}
+.ai-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+[data-theme="dark"] .ai-col-p{color:#4ade80}
+[data-theme="dark"] .ai-col-n{color:#f87171}
+[data-theme="dark"] .ai-w-r{color:#fca5a5}
+[data-theme="dark"] .ai-w-o{color:#fcd34d}
+
 </style>
 </head>
 <body>
@@ -1198,6 +1232,139 @@ if($('#theme'))$('#theme').onclick=()=>setTheme(
 const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
 const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
+/* ===== AI 分析 v2：結論＋評分拆解＋利好利淡＋入場距離＋同類排名＋警示燈＋量能 ===== */
+function usSubScores(r){
+  function cl(v){return Math.max(5,Math.min(98,Math.round(v)));}
+  var tr=50;
+  if(r.d_ma50!=null)tr+=Math.max(-25,Math.min(25,r.d_ma50*1.1));
+  if(r.ds!=null){if(r.ds===0)tr+=10;else if(r.ds<=2)tr+=8;else if(r.ds<=5)tr+=6;else if(r.ds<=10)tr+=4;else if(r.ds>=40)tr-=8;}
+  var r3=r.returns&&r.returns['3M'];if(r3!=null)tr+=Math.max(-10,Math.min(10,r3*0.15));
+  if(r.from_high!=null&&isFinite(r.from_high))tr+=Math.max(-8,Math.min(8,r.from_high*0.2));
+  var mo=50;
+  if(r.rsi!=null){var x=+r.rsi;if(x>=55&&x<=70)mo+=12;else if(x>=45&&x<55)mo+=5;else if(x>70&&x<=75)mo+=6;else if(x>75)mo-=10;else if(x>=30)mo-=8;else mo-=4;}
+  var mh=r.ohlc&&r.ohlc.mh;
+  if(mh&&mh.length){var last=mh[mh.length-1];if(last>0)mo+=8;else if(last<0)mo-=8;}
+  var r1=r.returns&&r.returns['1M'];if(r1!=null)mo+=Math.max(-12,Math.min(12,r1*0.25));
+  if(r.resonance!=null&&isFinite(r.resonance))mo+=(+r.resonance-50)*0.12;
+  var rk=72;
+  if(r.atr_pct!=null){var a=+r.atr_pct;if(a<=2)rk+=15;else if(a<=3.5)rk+=8;else if(a<=5)rk+=0;else if(a<=6.5)rk-=12;else rk-=22;}
+  if(r.volatility!=null&&isFinite(r.volatility)){var v=+r.volatility;if(v>=80)rk-=12;else if(v>=55)rk-=6;else if(v<=30)rk+=5;}
+  if(r.rr!=null&&isFinite(r.rr)){if(r.rr>=1.8)rk+=10;else if(r.rr>=1.2)rk+=4;else rk-=10;}
+  if(r.liq==='great')rk+=8;else if(r.liq==='ok')rk+=4;else if(r.liq==='thin')rk-=6;else if(r.liq==='poor')rk-=14;else if(r.liq==='dead')rk-=22;
+  return {tr:cl(tr),mo:cl(mo),rk:cl(rk)};
+}
+function usVolTrend(r){
+  var o=r.ohlc;if(!o||!o.v||!o.c||o.v.length<25)return null;
+  var v=o.v,c=o.c,n=v.length;
+  function avg(arr,a,b){var s=0,k=0;for(var i=a;i<b;i++){var val=arr[i];if(val!=null&&isFinite(val)){s+=val;k++;}}return k?s/k:null;}
+  var recent=avg(v,n-5,n),prior=avg(v,n-25,n-5);
+  if(!recent||!prior||!prior)return null;
+  var dir=(c[n-1]!=null&&c[n-6]!=null&&c[n-6]>0)?((c[n-1]/c[n-6]-1)*100):null;
+  return {ratio:recent/prior,dir:dir};
+}
+var _usRank=null;
+function usTypeRank(r){
+  if(!_usRank){
+    _usRank={};
+    var groups={},labels={stock:'股票',etf:'ETF',crypto:'加密貨幣'};
+    ((DATA&&DATA.rows)||[]).forEach(function(x){var g=x.type||'stock';(groups[g]=groups[g]||[]).push(x);});
+    Object.keys(groups).forEach(function(g){
+      var arr=groups[g].slice().sort(function(a,b){return (b.score||0)-(a.score||0);});
+      arr.forEach(function(x,i){_usRank[x.ticker]={rank:i+1,total:arr.length,glabel:labels[g]||g};});
+    });
+  }
+  return _usRank[r.ticker]||null;
+}
+function usAnalyze(r){
+  var s=(r.score==null?null:+r.score);
+  var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);
+  var lbl='數據不足',col='#94a3b8';
+  if(s!=null){
+    if(s>=70){if(hot){lbl='強勢但偏追高';col='#d97706';}else{lbl='值得入手';col='#22c55e';}}
+    else if(s>=55){lbl='可分批入手';col='#d97706';}
+    else if(s>=40){lbl='觀望為主';col='#ea580c';}
+    else{lbl='暫避';col='#dc2626';}
+  }
+  var pos=[],neg=[];
+  function P(t,w){if(t)pos.push([t,w]);}
+  function N(t,w){if(t)neg.push([t,w]);}
+  if(r.ds!=null){
+    if(r.ds===0)P('今日破頂創新高',9);
+    else if(r.ds<=2)P('剛破頂 '+r.ds+' 日，新鮮度高',8);
+    else if(r.ds<=10)P(r.ds+' 日前破頂，趨勢仲新鮮',6);
+    else if(r.ds>=40)N('距上次破頂已 '+r.ds+' 日，趨勢轉弱',5);
+  }
+  if(r.d_ma50!=null){
+    if(r.d_ma50>=30)N('距 MA50 '+pct(r.d_ma50)+'，拉得太遠',8);
+    else if(r.d_ma50>=18)P('企喺 MA50 之上 '+pct(r.d_ma50)+'，趨勢強',7);
+    else if(r.d_ma50>0)P('企喺 MA50 之上 '+pct(r.d_ma50),5);
+    else if(r.d_ma50>-12)N('跌穿 MA50 '+pct(r.d_ma50)+'，趨勢偏弱',7);
+    else N('跌穿 MA50 '+pct(r.d_ma50)+'，明顯弱勢',9);
+  }
+  if(r.rsi!=null){
+    if(r.rsi>=75)N('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調',8);
+    else if(r.rsi>=55)P('RSI '+(+r.rsi).toFixed(0)+' 偏強',5);
+    else if(r.rsi>=30&&r.rsi<45)N('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
+    else if(r.rsi<30)P('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈',4);
+  }
+  if(r.rr!=null&&isFinite(r.rr)){
+    if(r.rr>=1.8)P('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
+    else if(r.rr>=1.2)P('風報比 1:'+(+r.rr).toFixed(1)+'，合理',4);
+    else N('風報比只有 1:'+(+r.rr).toFixed(1)+'，追入唔抵',7);
+  }
+  if(r.atr_pct!=null){
+    if(r.atr_pct>=6)N('日波幅 '+(+r.atr_pct).toFixed(1)+'% 好大，倉位要細',7);
+    else if(r.atr_pct>=3.5)N('日波幅 '+(+r.atr_pct).toFixed(1)+'%，波動偏大',4);
+    else if(r.atr_pct<=2)P('日波幅細，幾穩陣',3);
+  }
+  var y1=r.returns&&r.returns['1Y'];
+  if(y1!=null){
+    if(y1>=25)P('近 1 年升 '+pct(y1)+'，長線趨勢勁',6);
+    else if(y1<=-25)N('近 1 年跌 '+pct(y1)+'，長線仲係弱勢',7);
+  }
+  var vt=usVolTrend(r);
+  if(vt&&vt.dir!=null){
+    var rt=vt.ratio.toFixed(1)+'x';
+    if(vt.ratio>=1.5&&vt.dir>0)P('近 5 日量能 '+rt+'，買盤湧入',6);
+    else if(vt.ratio>=1.5&&vt.dir<0)N('近 5 日放量 '+rt+' 仲跌，小心出貨',6);
+    else if(vt.ratio<=0.6&&vt.dir>0)N('成交量縮到得返 '+rt+'，升勢冇量支持',4);
+    else if(vt.ratio<=0.6&&vt.dir<=0)P('縮量企穩，沽壓減輕',3);
+  }
+  function top2(a){a.sort(function(x,y){return y[1]-x[1];});return a.slice(0,2).map(function(c){return c[0];});}
+  var subs=usSubScores(r),warn=null,flg=r.flags||[],i;
+  for(i=0;i<flg.length;i++){if(flg[i][0]==='extreme'){warn={t:'極端警示',lvl:'r'};break;}}
+  if(!warn&&r.atr_pct!=null&&r.atr_pct>=6.5)warn={t:'高波動',lvl:'r'};
+  if(!warn&&hot)warn={t:'過熱',lvl:'o'};
+  if(!warn&&subs.rk<35)warn={t:'高波動',lvl:'o'};
+  if(!warn&&(r.liq==='poor'||r.liq==='dead'||(r.liq==='thin'&&subs.rk<55)))warn={t:'流動性低',lvl:'o'};
+  return {lbl:lbl,col:col,pos:top2(pos),neg:top2(neg),subs:subs,warn:warn,vt:vt};
+}
+function usPanelHtml(r){
+  var v=usAnalyze(r);
+  if(!v.pos.length&&!v.neg.length&&r.score==null)return '';
+  function subCol(x){return x>=65?'#22c55e':x>=45?'#f59e0b':'#ef4444';}
+  function subItem(k,x){return '<div class="ai-sub-i"><div class="ai-sub-k"><span>'+k+'</span><b style="color:'+subCol(x)+'">'+x+'</b></div><div class="ai-sub-bar"><i class="ai-sub-f" style="width:'+x+'%;background:'+subCol(x)+'"></i></div></div>';}
+  var warnHtml=v.warn?'<span class="ai-w ai-w-'+v.warn.lvl+'"><i class="ai-dot" style="background:'+(v.warn.lvl==='r'?'#ef4444':'#f59e0b')+'"></i>'+v.warn.t+'</span>':'';
+  var h='<div class="ai" style="border-left-color:'+v.col+'">';
+  h+='<div class="ai-hd"><span class="ai-t">🤖 AI 分析'+warnHtml+'</span><span class="ai-v" style="color:'+v.col+'">'+v.lbl+'</span><span class="ai-sc">'+(r.score==null?'':('評分 '+(+r.score).toFixed(0)+(r.grade?' / '+r.grade:'')))+'</span></div>';
+  h+='<div class="ai-sub">'+subItem('趨勢',v.subs.tr)+subItem('動能',v.subs.mo)+subItem('抗風險',v.subs.rk)+'</div>';
+  h+='<div class="ai-cols"><div class="ai-col"><div class="ai-col-h ai-col-p">▲ 利好</div>';
+  h+=(v.pos.length?v.pos.map(function(t){return '<div>· '+t+'</div>';}).join(''):'<div>—</div>');
+  h+='</div><div class="ai-col"><div class="ai-col-h ai-col-n">▼ 利淡</div>';
+  h+=(v.neg.length?v.neg.map(function(t){return '<div>· '+t+'</div>';}).join(''):'<div>—</div>');
+  h+='</div></div>';
+  var metas=[];
+  if(r.stop&&r.t1&&r.price&&r.stop<r.price)metas.push('入場距離：止蝕 <b>'+pct((r.stop/r.price-1)*100)+'</b> · 目標1 <b>'+pct((r.t1/r.price-1)*100)+'</b>'+(r.rr!=null&&isFinite(r.rr)?(' · 風報比 1:'+(+r.rr).toFixed(1)):''));
+  var rk2=usTypeRank(r);
+  if(rk2&&rk2.total>=5)metas.push('同類排名 <b>第 '+rk2.rank+' / '+rk2.total+'</b>（'+rk2.glabel+' · 按評分）');
+  else if(r.rank!=null)metas.push('全體排名 <b>第 '+r.rank+' / '+((DATA&&DATA.rows&&DATA.rows.length)||193)+'</b>');
+  if(v.vt&&v.vt.ratio>=1.5)metas.push('近 5 日量能 <b>'+v.vt.ratio.toFixed(1)+'x</b>（對比之前 4 週均量）');
+  if(metas.length)h+='<div class="ai-mt">'+metas.join('<br>')+'</div>';
+  h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議</div></div>';
+  return h;
+}
+window.usPanelHtml=usPanelHtml;
+
 
 const SCACHE=new Map();
 function sparkSvg(ohlc, big){
@@ -1545,6 +1712,8 @@ function drawCards(rows){
          tdxWrap(r);
     }
     // 大資金（龍頭之神）— 對齊美股版，放喺 MACD / 頂底之後
+    // AI 分析（圖表下便）
+    h+=usPanelHtml(r);
     h+=dragonPanel(r, 64);
     // ===== 交易決策五指標 =====
     h+='<div class="metrics">';

@@ -80,7 +80,8 @@ jobs:
           assert '大資金（龍頭之神）' in s, 'modal K 線冇大資金柱'
           assert "return {key:'pattern_count',dir:-1};" in s, '預設排序唔係形態數量'
           assert 'id="sssSort"' in s, '冇排序選擇器'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 OK")
+          assert 'function usPanelHtml' in s and '🤖 AI 分析' in s, 'AI 分析 panel 唔見咗'
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、大資金柱 + 形態數量排序 + AI 分析 OK")
           PY
 
       - name: Verify US StockScope untouched
@@ -100,12 +101,5 @@ jobs:
             echo "No changes — nothing to commit."
           else
             git commit -m "Auto-update JP StockScope - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M:%S') HKT"
-            ok=0
-            for i in 1 2 3 4 5 6; do
-              if git push; then echo "✅ 已推送（第 $i 次嘗試）"; ok=1; break; fi
-              echo "⚠️ 第 $i 次 push 被拒 — 同步遠端再試"
-              git pull --rebase --autostash origin main || { git rebase --abort 2>/dev/null || true; git pull --no-rebase origin main || true; }
-              sleep 15
-            done
-            [ "$ok" = 1 ] || { echo "::error::push 6 次都失敗，請檢查 repo"; exit 1; }
+            git push
           fi
