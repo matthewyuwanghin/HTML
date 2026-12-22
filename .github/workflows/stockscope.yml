@@ -158,10 +158,10 @@ jobs:
               print('✅ MPF 3 間受託人資料正常')
           PYEOF
 
-      - name: 7️⃣ 生成網頁
       - name: 補充訊號回測統計
         run: python3 stockscope/backtest_signals.py
 
+      - name: 7️⃣ 生成網頁
         env:
           EXPORT_DIR: stockscope/data
         run: python3 stockscope/build_page.py
