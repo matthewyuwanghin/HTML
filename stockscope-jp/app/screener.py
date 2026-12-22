@@ -306,14 +306,15 @@ def cache_status() -> dict:
 # ------------------------------------------------------------------ screen
 def screen(tickers: list[str] | None = None, force: bool = False,
            min_score: float | None = None, max_score: float | None = None,
-           types: list[str] | None = None) -> dict:
+           types: list[str] | None = None, hist: dict | None = None) -> dict:
     tl = [t.upper() for t in (tickers or DEFAULT_UNIVERSE)][:MAX_SYMBOLS]
     key = ",".join(sorted(tl))
     hit = _memo.get(key)
-    if hit and not force and time.time() - hit["ts"] < _MEMO_TTL:
+    if hist is None and hit and not force and time.time() - hit["ts"] < _MEMO_TTL:
         data = hit["data"]
     else:
-        hist = bulk_history(tl, period=PERIOD, refresh=force)
+        if hist is None:
+            hist = bulk_history(tl, period=PERIOD, refresh=force)
         if len(_NAMES) < max(50, int(len(tl) * 0.5)):
             try:
                 load_names(tl, workers=10)

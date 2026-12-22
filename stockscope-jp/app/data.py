@@ -10,6 +10,8 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from .quality import drop_unfinished
+
 CACHE_DIR = Path(os.environ.get("STOCK_CACHE", str(Path.home() / "stock-analyzer" / ".cache")))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -81,7 +83,7 @@ def get_history(ticker: str, period: str = "2y", refresh: bool = False) -> pd.Da
     for attempt in range(3):
         try:
             df = t.history(period=period, interval="1d", auto_adjust=True)
-            df = _clean_history(df)
+            df = drop_unfinished(ticker, _clean_history(df))
             if len(df) >= 5:
                 _save(key, df)
                 return df
@@ -188,7 +190,8 @@ def _history_from_bulk(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
         sub = sub.loc[:, [c for c in ("Open", "High", "Low", "Close", "Volume") if c in sub.columns]]
         if getattr(sub.index, "tz", None) is not None:
             sub.index = sub.index.tz_localize(None)
-        return sub[~sub.index.duplicated(keep="last")].sort_index()
+        sub = sub[~sub.index.duplicated(keep="last")].sort_index()
+        return drop_unfinished(ticker, sub)
     except Exception:
         return pd.DataFrame()
 

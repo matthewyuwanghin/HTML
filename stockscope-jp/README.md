@@ -51,18 +51,20 @@ EXPORT_DIR=$PWD/data python3 export_daily_jp.py --limit 0
 EXPORT_DIR=$PWD/data python3 build_page.py
 ```
 
-`build_page.py` 而家已經直接輸出「全部日股 · 形態評分」同「每日 11:27 自動更新」，**唔使再做事後字串取代**。
+`build_page.py` 而家已經直接輸出「全部日股 · 形態評分」，**唔使再做事後字串取代**。
 
 ## GitHub 自動更新
 
 - Workflow：`.github/workflows/stockscope-jp-daily.yml`（只此一個新檔；舊 `stockscope.yml` 唔改、唔停用）
-- 排程：每日 11:27 HKT（`27 3 * * *` UTC），亦可手動 `workflow_dispatch`
+- 排程：每日 15:37 HKT（`37 7 * * *` UTC，東證收市後），亦可手動 `workflow_dispatch`
+- 收市前手動跑都安全：東京 16:00 之前會丟棄當日嘅 K 線（`app/quality.py`）
+- 缺日：Yahoo 漏咗某日就先單隻重抓，再用舊快照補；補唔到就唔顯示一日升跌，卡上會標明
 - 憑證：GitHub Actions 內建 `GITHUB_TOKEN` + `permissions: contents: write`，**唔需要 PAT**
-- 動作：checkout → 裝 `stockscope-jp/requirements.txt` → `export_daily_jp.py --limit 0` → `build_page.py` → **驗證 `stockscope/` 零改動** → 只 commit `stockscope-jp/index.html` + `stockscope-jp/data/` → push 去 `main`
+- 動作：checkout → 裝 `stockscope-jp/requirements.txt` → `export_daily_jp.py --limit 0` → `backtest_signals.py` → `build_page.py` → 資料同 JavaScript 驗證 → **驗證 `stockscope/` 零改動** → 只 commit `stockscope-jp/index.html` + `stockscope-jp/data/` → push 去 `main`
 - GitHub Pages：repo 已經係 Deploy from branch `main` / `/root`，新目錄會自動出現在 `/HTML/stockscope-jp/`
 
 ## 注意
 
-- `trade.py` 嘅流動性門檻原本係美元成交額；呢版照用戶設定保留 `$`，所以直接以 `price × volume` 計，未做 JPY→USD 轉換。
+- `trade.py` 嘅流動性門檻係日圓成交額（按 1 美元 ≈ 150 日圓換算）；顯示照用戶設定保留 `$`。
 - 行業分類由 yfinance `info.sector` 抓，個別股票可能落入「其他」。
 - Demo 用真實歷史，但只係研究／版面示範，唔係投資建議。
