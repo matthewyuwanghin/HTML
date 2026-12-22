@@ -159,6 +159,9 @@ jobs:
           PYEOF
 
       - name: 7️⃣ 生成網頁
+      - name: 補充訊號回測統計
+        run: python3 stockscope/backtest_signals.py
+
         env:
           EXPORT_DIR: stockscope/data
         run: python3 stockscope/build_page.py
