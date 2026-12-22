@@ -685,14 +685,78 @@
   }
 
 
-  /* ── AI 分析：值唔值得現價買入（按技術分／回報／波幅／收費即時生成）── */
-  function aiPanel(t, f) {
-    var pts = [], lbl = '', col = '#94a3b8', scTxt = '';
+  
+  /* ── AI 分析 v2：結論＋評分拆解＋利好利淡＋入場距離＋同類排名＋警示燈＋規模 ── */
+  var _mfRank = null;
+  function mfRankOf(f) {
+    if (!_mfRank) {
+      _mfRank = {};
+      var gs = {};
+      ((MD && MD.funds) || []).forEach(function (x) {
+        var g = x.asset || '其他';
+        (gs[g] = gs[g] || []).push(x);
+      });
+      Object.keys(gs).forEach(function (g) {
+        function metric(x) {
+          var crx = x.cum_return || {};
+          if (crx['1Y'] != null) return crx['1Y'];
+          var tt = techOf(x);
+          if (tt && tt.r12 != null) return tt.r12;
+          if (tt && tt.score != null) return tt.score;
+          return -9999;
+        }
+        var arr = gs[g].slice().sort(function (a, b) { return metric(b) - metric(a); });
+        var bySize = gs[g].slice().sort(function (a, b) { return (b.size_mhkd || 0) - (a.size_mhkd || 0); });
+        var sizeRank = {};
+        bySize.forEach(function (x, i) { sizeRank[x._i] = i + 1; });
+        arr.forEach(function (x, i) {
+          _mfRank[x._i] = { rank: i + 1, total: arr.length, group: g, sizeRank: sizeRank[x._i] };
+        });
+      });
+    }
+    return _mfRank[f._i] || null;
+  }
+  function mfSubScores(t, f) {
+    function cl(v) { return Math.max(5, Math.min(98, Math.round(v))); }
     var cr = (f && f.cum_return) || {};
-    function cand(txt, w) { if (txt) pts.push([txt, w]); }
+    var tr = 50, mo = 50, rk = 72;
+    if (t && !t.monthly) {
+      if (t.dma50 != null) tr += Math.max(-25, Math.min(25, t.dma50 * 1.1));
+      if (t.ds != null) { if (t.ds === 0) tr += 10; else if (t.ds <= 2) tr += 8; else if (t.ds <= 5) tr += 6; else if (t.ds <= 10) tr += 4; else if (t.ds >= 40) tr -= 8; }
+      if (t.r12 != null) tr += Math.max(-10, Math.min(10, t.r12 * 0.15));
+      if (t.rsi != null) { var x = +t.rsi; if (x >= 55 && x <= 70) mo += 12; else if (x >= 45 && x < 55) mo += 5; else if (x > 70 && x <= 75) mo += 6; else if (x > 75) mo -= 10; else if (x >= 30) mo -= 8; else mo -= 4; }
+      if (t.mh && t.mh.length) { var last = t.mh[t.mh.length - 1]; if (last > 0) mo += 8; else if (last < 0) mo -= 8; }
+      if (t.r3 != null) mo += Math.max(-12, Math.min(12, t.r3 * 0.3));
+      if (t.atr_wk_pct != null) { var a = +t.atr_wk_pct; if (a <= 3) rk += 10; else if (a <= 5) rk += 4; else if (a > 8 && a <= 12) rk -= 12; else if (a > 12) rk -= 20; }
+      if (t.rr != null) { if (t.rr >= 1.8) rk += 10; else if (t.rr >= 1.2) rk += 4; else rk -= 10; }
+    } else if (t && t.monthly) {
+      if (t.dma50 != null) tr += Math.max(-25, Math.min(25, t.dma50 * 1.1));
+      if (t.r12 != null) tr += Math.max(-12, Math.min(12, t.r12 * 0.2));
+      if (t.r6 != null) tr += Math.max(-8, Math.min(8, t.r6 * 0.3));
+      if (t.from_hi != null) tr += Math.max(-8, Math.min(8, t.from_hi * 0.2));
+      if (t.mchg != null) mo += Math.max(-12, Math.min(12, t.mchg * 0.8));
+      if (t.r3 != null) mo += Math.max(-10, Math.min(10, t.r3 * 0.4));
+      if (t.vol != null) { var v = +t.vol; if (v <= 10) rk += 15; else if (v <= 18) rk += 8; else if (v <= 25) rk += 0; else if (v <= 35) rk -= 12; else rk -= 20; }
+    } else {
+      if (cr['1Y'] != null) tr += Math.max(-15, Math.min(15, cr['1Y'] * 0.4));
+      if (cr['3Y'] != null) tr += Math.max(-8, Math.min(8, cr['3Y'] * 0.15));
+      if (cr.YTD != null) mo += Math.max(-12, Math.min(12, cr.YTD * 0.5));
+      if (cr['3M'] != null) mo += Math.max(-8, Math.min(8, cr['3M'] * 0.6));
+    }
+    if (f && f.fer != null) { if (f.fer >= 2) rk -= 8; else if (f.fer <= 1) rk += 5; }
+    if (f && f.risk_level != null) { if (f.risk_level >= 6) rk -= 4; else if (f.risk_level <= 2) rk += 6; }
+    return { tr: cl(tr), mo: cl(mo), rk: cl(rk) };
+  }
+  function aiPanel(t, f) {
+    var pos = [], neg = [], lbl = '', col = '#94a3b8', scTxt = '';
+    var cr = (f && f.cum_return) || {};
+    function P(txt, w) { if (txt) pos.push([txt, w]); }
+    function N(txt, w) { if (txt) neg.push([txt, w]); }
+    var info = mfRankOf(f);
+    var hot = false;
     if (t && !t.monthly) {
       var s = t.score;
-      var hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
+      hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
       if (s != null) {
         if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? '#d97706' : '#22c55e'; }
         else if (s >= 55) { lbl = '可分批買入'; col = '#d97706'; }
@@ -701,22 +765,25 @@
         scTxt = '技術分 ' + s + (t.grade ? ' / ' + t.grade : '');
       }
       if (t.dma50 != null) {
-        if (t.dma50 >= 20) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，升得急', 8);
-        else if (t.dma50 > 0) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，趨勢向好', 6);
-        else if (t.dma50 > -10) cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，趨勢偏弱', 7);
-        else cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，明顯弱勢', 9);
+        if (t.dma50 >= 20) N('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，升得急', 8);
+        else if (t.dma50 > 0) P('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，趨勢向好', 6);
+        else if (t.dma50 > -10) N('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，趨勢偏弱', 7);
+        else N('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，明顯弱勢', 9);
       }
       if (t.rsi != null) {
-        if (t.rsi >= 75) cand('RSI ' + Math.round(t.rsi) + ' 過熱', 8);
-        else if (t.rsi >= 55) cand('RSI ' + Math.round(t.rsi) + ' 偏強', 5);
-        else if (t.rsi < 40) cand('RSI ' + Math.round(t.rsi) + ' 偏弱', 6);
+        if (t.rsi >= 75) N('RSI ' + Math.round(t.rsi) + ' 過熱', 8);
+        else if (t.rsi >= 55) P('RSI ' + Math.round(t.rsi) + ' 偏強', 5);
+        else if (t.rsi < 40) N('RSI ' + Math.round(t.rsi) + ' 偏弱', 6);
       }
       if (t.rr != null) {
-        if (t.rr >= 1.8) cand('風報比 1:' + (+t.rr).toFixed(1) + '，抵買', 7);
-        else if (t.rr < 1.2) cand('風報比唔夠，追入唔抵', 7);
+        if (t.rr >= 1.8) P('風報比 1:' + (+t.rr).toFixed(1) + '，抵買', 7);
+        else if (t.rr < 1.2) N('風報比唔夠，追入唔抵', 7);
       }
-      if (t.from_hi != null && t.from_hi <= -15) cand('距高位 ' + pctTxt(t.from_hi, 1) + '，仲係調整緊', 6);
-      if (cr['1Y'] != null) cand('近 1 年回報 ' + pctTxt(cr['1Y'], 1), cr['1Y'] >= 15 ? 6 : cr['1Y'] < 0 ? 6 : 3);
+      if (t.from_hi != null && t.from_hi <= -15) N('距高位 ' + pctTxt(t.from_hi, 1) + '，仲係調整緊', 6);
+      if (cr['1Y'] != null) {
+        if (cr['1Y'] >= 15) P('近 1 年回報 ' + pctTxt(cr['1Y'], 1), 6);
+        else if (cr['1Y'] < 0) N('近 1 年回報 ' + pctTxt(cr['1Y'], 1) + '，仲係跌勢', 6);
+      }
     } else if (t && t.monthly) {
       var base = t.r12 != null ? t.r12 : (cr['1Y'] != null ? cr['1Y'] : null);
       if (base != null) {
@@ -726,14 +793,17 @@
         else { lbl = '暫避'; col = '#dc2626'; }
         scTxt = '近 1 年 ' + pctTxt(base, 1);
       }
-      if (t.r12 != null) cand('近 1 年 ' + pctTxt(t.r12, 1) + (t.r12 >= 20 ? '，長線好勁' : t.r12 < 0 ? '，仲係跌勢' : ''), 8);
-      if (t.r6 != null) cand('近 6 個月 ' + pctTxt(t.r6, 1), Math.abs(t.r6) >= 10 ? 6 : 3);
-      if (t.r3 != null) cand('近 3 個月 ' + pctTxt(t.r3, 1), Math.abs(t.r3) >= 8 ? 6 : 3);
-      if (t.mchg != null && Math.abs(t.mchg) >= 5) cand('今個月 ' + pctTxt(t.mchg, 1), 4);
-      if (t.from_hi != null && t.from_hi <= -15) cand('距最接近高位 ' + pctTxt(t.from_hi, 1), 5);
-      if (t.vol != null && t.vol >= 25) cand('年波幅 ' + Math.round(t.vol) + '%，上落好大', 6);
+      if (t.r12 != null) {
+        if (t.r12 >= 20) P('近 1 年 ' + pctTxt(t.r12, 1) + '，長線好勁', 8);
+        else if (t.r12 < 0) N('近 1 年 ' + pctTxt(t.r12, 1) + '，仲係跌勢', 8);
+        else P('近 1 年 ' + pctTxt(t.r12, 1), 3);
+      }
+      if (t.r6 != null) (t.r6 > 0 ? P : N)('近 6 個月 ' + pctTxt(t.r6, 1), Math.abs(t.r6) >= 10 ? 6 : 3);
+      if (t.r3 != null) (t.r3 > 0 ? P : N)('近 3 個月 ' + pctTxt(t.r3, 1), Math.abs(t.r3) >= 8 ? 6 : 3);
+      if (t.mchg != null && Math.abs(t.mchg) >= 5) (t.mchg > 0 ? P : N)('今個月 ' + pctTxt(t.mchg, 1), 4);
+      if (t.from_hi != null && t.from_hi <= -15) N('距最接近高位 ' + pctTxt(t.from_hi, 1), 5);
+      if (t.vol != null && t.vol >= 25) N('年波幅 ' + Math.round(t.vol) + '%，上落好大', 6);
     } else {
-      /* 無技術數據：用累積回報 + 收費 */
       var b1 = cr['1Y'], b3 = cr['3Y'];
       if (b1 != null) {
         if (b1 >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
@@ -742,21 +812,54 @@
         else { lbl = '暫避'; col = '#dc2626'; }
         scTxt = '近 1 年 ' + pctTxt(b1, 1);
       }
-      if (b1 != null) cand('近 1 年回報 ' + pctTxt(b1, 1), 8);
-      if (b3 != null) cand('近 3 年回報 ' + pctTxt(b3, 1), 5);
+      if (b1 != null) (b1 >= 0 ? P : N)('近 1 年回報 ' + pctTxt(b1, 1), b1 >= 20 || b1 < 0 ? 8 : 5);
+      if (b3 != null) (b3 >= 0 ? P : N)('近 3 年回報 ' + pctTxt(b3, 1), b3 >= 0 ? 5 : 6);
     }
     if (f && f.fer != null) {
-      if (f.fer >= 2) cand('開支比 ' + num(f.fer, 2) + '% 偏貴，長期蝕回報', 6);
-      else if (f.fer >= 1.5) cand('開支比 ' + num(f.fer, 2) + '%', 2);
+      if (f.fer >= 2) N('開支比 ' + num(f.fer, 2) + '% 偏貴，長期蝕回報', 6);
+      else if (f.fer <= 1) P('開支比 ' + num(f.fer, 2) + '%，算平', 2);
     }
-    if (f && f.risk_level != null && f.risk_level >= 6) cand('風險級別 ' + num(f.risk_level, 0) + '，波動大', 5);
-    if (!lbl || !pts.length) return '';
-    pts.sort(function (a, b) { return b[1] - a[1]; });
+    if (f && f.risk_level != null && f.risk_level >= 6) N('風險級別 ' + num(f.risk_level, 0) + '，波動大', 4);
+    if (info && f.size_mhkd != null && info.total >= 5) {
+      var share = info.sizeRank / info.total;
+      if (share <= 0.25) P('規模同類頭段（' + num(f.size_mhkd, 0) + 'M）', 3);
+      else if (share >= 0.75) N('規模同類尾段（' + num(f.size_mhkd, 0) + 'M）', 3);
+    }
+    if (!lbl) return '';
+    var subs = mfSubScores(t, f);
+    var warn = null, flg = (t && t.flags) || [], i;
+    for (i = 0; i < flg.length; i++) { if (flg[i][0] === 'extreme') { warn = { t: '極端警示', lvl: 'r' }; break; } }
+    if (!warn && hot) warn = { t: '過熱', lvl: 'o' };
+    if (!warn && t && t.monthly && t.vol != null && t.vol >= 30) warn = { t: '高波動', lvl: 'r' };
+    if (!warn && t && t.monthly && t.vol != null && t.vol >= 25) warn = { t: '高波動', lvl: 'o' };
+    if (!warn && subs.rk < 35) warn = { t: '高波動', lvl: 'o' };
+    if (!warn && f && f.risk_level != null && f.risk_level >= 7) warn = { t: '高風險級別', lvl: 'o' };
+    function top2(a) { a.sort(function (x, y) { return y[1] - x[1]; }); return a.slice(0, 2).map(function (c) { return esc(c[0]); }); }
+    var pos2 = top2(pos), neg2 = top2(neg);
+    function subCol(x) { return x >= 65 ? '#22c55e' : x >= 45 ? '#f59e0b' : '#ef4444'; }
+    function subItem(k, x) {
+      return '<div class="ai-sub-i"><div class="ai-sub-k"><span>' + k + '</span><b style="color:' + subCol(x) + '">' + x + '</b></div>' +
+             '<div class="ai-sub-bar"><i class="ai-sub-f" style="width:' + x + '%;background:' + subCol(x) + '"></i></div></div>';
+    }
+    var warnHtml = warn ? '<span class="ai-w ai-w-' + warn.lvl + '"><i class="ai-dot" style="background:' + (warn.lvl === 'r' ? '#ef4444' : '#f59e0b') + '"></i>' + warn.t + '</span>' : '';
     var h = '<div class="ai" style="border-left-color:' + col + '">';
-    h += '<div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>' +
+    h += '<div class="ai-hd"><span class="ai-t">🤖 AI 分析' + warnHtml + '</span>' +
          '<span class="ai-v" style="color:' + col + '">' + esc(lbl) + '</span>' +
          '<span class="ai-sc">' + esc(scTxt) + '</span></div>';
-    for (var i = 0; i < Math.min(3, pts.length); i++) h += '<div class="ai-b">· ' + esc(pts[i][0]) + '</div>';
+    h += '<div class="ai-sub">' + subItem('趨勢', subs.tr) + subItem('動能', subs.mo) + subItem('抗風險', subs.rk) + '</div>';
+    h += '<div class="ai-cols"><div class="ai-col"><div class="ai-col-h ai-col-p">▲ 利好</div>';
+    h += pos2.length ? pos2.map(function (x) { return '<div>· ' + x + '</div>'; }).join('') : '<div>—</div>';
+    h += '</div><div class="ai-col"><div class="ai-col-h ai-col-n">▼ 利淡</div>';
+    h += neg2.length ? neg2.map(function (x) { return '<div>· ' + x + '</div>'; }).join('') : '<div>—</div>';
+    h += '</div></div>';
+    var metas = [];
+    if (t && !t.monthly && t.stop && t.t1 && f.nav && t.stop < f.nav)
+      metas.push('入場距離：止蝕 <b>' + pctTxt((t.stop / f.nav - 1) * 100, 1) + '</b> · 目標1 <b>' + pctTxt((t.t1 / f.nav - 1) * 100, 1) + '</b>' + (t.rr != null ? ' · 風報比 1:' + (+t.rr).toFixed(1) : ''));
+    if (info && info.total >= 5)
+      metas.push('同類排名 <b>第 ' + info.rank + ' / ' + info.total + '</b>（' + esc(info.group) + ' · 按近 1 年回報）');
+    if (f && f.size_mhkd != null)
+      metas.push('規模 <b>' + num(f.size_mhkd, 0) + 'M</b>' + (info ? ' · 同類第 ' + info.sizeRank + ' 大' : ''));
+    if (metas.length) h += '<div class="ai-mt">' + metas.join('<br>') + '</div>';
     h += '<div class="ai-d">AI 按技術指標／回報整理，僅供參考 · 不是投資建議</div></div>';
     return h;
   }
