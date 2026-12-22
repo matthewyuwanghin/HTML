@@ -62,8 +62,9 @@ jobs:
           import json, re, sys
           from pathlib import Path
           s = Path('index.html').read_text(encoding='utf-8')
-          assert '全部日股' in s, 'hero 唔係日股'
+          assert '精選日股' in s, 'hero 唔係精選日股'
           assert '全部美股' not in s, 'hero 仍然係美股'
+          assert '隻美股' not in s, '日股頁唔應該出現「隻美股」'
           assert '收市價日期' in s, '頁尾冇收市價日期'
           m = re.search(r'window\.__DATA__=(\{.*?\});</script>', s, re.S)
           assert m, '搵唔到 window.__DATA__'

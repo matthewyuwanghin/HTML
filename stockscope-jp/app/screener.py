@@ -210,8 +210,11 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
     last = float(c.iloc[-1])
     prev = float(c.iloc[-2]) if len(c) > 1 else last
     tech = analyze_technical(df, info)
-    hi = float(c.tail(252).max())
-    lo = float(c.tail(252).min())
+    # 52 週高低用盤中高低價（收市價會低估高位、高估低位，同美股版對齊）
+    hi_s = df["High"].tail(252) if "High" in df.columns else c.tail(252)
+    lo_s = df["Low"].tail(252) if "Low" in df.columns else c.tail(252)
+    hi = float(hi_s.max())
+    lo = float(lo_s.min())
     kind = asset_type(ticker)
     _pinfo = _patterns_for(ticker, df)
     pats = _pinfo["patterns"]

@@ -56,13 +56,13 @@
       return '<div class="chart-empty">冇足夠歷史數據</div>';
 
     opts = opts || {};
-    var W = Math.max(520, opts.w || 1000);
+    var W = Math.max(320, opts.w || 1000);
     var ML = 10;                       // 左邊距（唔用，留白）
-    var MR = 62;                       // 右邊價格軸
+    var MR = W < 500 ? 54 : 62;        // 右邊價格軸（手機窄版收窄）
     var MT = 8;                        // 頂
-    var MH = opts.h || 300;            // 主圖高
+    var MH = opts.h || (W < 500 ? 240 : 300); // 主圖高（手機窄版矮少少）
     var GAP = 16;
-    var VH = Math.round(W < 700 ? 60 : 74);   // 成交量高
+    var VH = Math.round(W < 500 ? 54 : W < 700 ? 60 : 74);   // 成交量高
     var GAP2 = 16;
     var DM = Math.round(VH * 1.5);     // MACD 高
     var GAP3 = 14;
@@ -253,7 +253,7 @@
          (lastC >= (O[n - 1] != null ? O[n - 1] : lastC) ? C_UP : C_DN) + '"/>';
     g += '<text x="' + (W - MR + 6) + '" y="' + (lastY + 4).toFixed(1) +
          '" fill="#04101b" font-size="10" font-weight="700" font-family="ui-monospace,Menlo,monospace">' +
-         nf(lastC, 2) + '</text>';
+         nf(lastC, lastC < 1 ? 4 : 2) + '</text>';
 
     /* ---- 大資金（龍頭之神）---- */
     var rsv = [], dv1 = [], dv2 = [], dma = [];
@@ -294,7 +294,7 @@
     var gp = [];
     for (i = 0; i < n; i++) {
       if (dma[i] == null) continue;
-      gp.push((gp.length ? 'L' : 'M') + X(i).toFixed(1) + ' ' + GY(dma[i]).toFixed(1));
+      gp.push(X(i).toFixed(1) + ',' + GY(dma[i]).toFixed(1));
     }
     if (gp.length > 1)
       g += '<polyline points="' + gp.join(' ') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"' +
@@ -373,8 +373,8 @@
          '" font-size="9.5" font-weight="600">Signal</text>';
 
     return '<svg class="full-chart" viewBox="0 0 ' + W + ' ' + H + '" width="100%" ' +
-      'height="' + H + '" preserveAspectRatio="xMidYMid meet" ' +
-      'style="display:block;overflow:visible">' + defs + g + '</svg>';
+      'preserveAspectRatio="xMidYMid meet" ' +
+      'style="display:block;height:auto;overflow:visible">' + defs + g + '</svg>';
   }
 
   /* 成交量刻度文字（K/M/B） */
@@ -442,10 +442,11 @@
     if (typeof window.usPanelHtml === 'function')
       html += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     document.getElementById('cbody').innerHTML = html;
-    var note = document.getElementById('cnote');
+    var note = document.getElementById('cnote') || document.querySelector('.chart-note');
     if (note) {
       note.style.display = '';
-      note.innerHTML = '\u2715 \u95dc\u9589\uff1a\u6372\u9762\u4e0b\u62c9\u3001\u6478\u80cc\u666f\u3001\u6309 ESC';
+      var _nb = (r.ohlc && r.ohlc.c && r.ohlc.c.length) || 160;
+      note.innerHTML = '\u2715 \u95dc\u9589\uff1a\u6372\u9762\u4e0b\u62c9\u3001\u6478\u80cc\u666f\u3001\u6309 ESC \u00b7 \u65e5\u7dda \u00b7 SMA 20/50 \u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf \u2014 \u6700\u65b0 ' + _nb + ' \u500b\u4ea4\u6613\u65e5';
     }
     document.getElementById('chart-modal').classList.add('on');
     document.body.style.overflow = 'hidden';
@@ -472,8 +473,8 @@
       '<span class="pc ' + ((r.pattern_count || 0) >= 20 ? 'pc-3' :
         (r.pattern_count || 0) >= 15 ? 'pc-2' : 'pc-1') + '">' + (r.pattern_count || 0) + ' 形態</span>';
 
-    // 按可用寬度畫圖（最少 640，最多 1180）
-    var avail = Math.max(640, Math.min(1180, (window.innerWidth || 1200) - 120));
+    // 按可用寬度畫圖（手機用返螢幕闊度，最多 1180）
+    var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 68));
     var _ch = fullChart(r.ohlc, { w: avail });
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';

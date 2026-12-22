@@ -61,6 +61,51 @@ def _save(key: str, data) -> None:
             pass
 
 
+def _repair_scale_outliers(df: pd.DataFrame) -> pd.DataFrame:
+    """修 Yahoo 拆股雙重調整留低嘅尺度異常 bar。
+
+    例子：ETF 1306 喺 1:10 拆股前最後兩日，收市價畀人除細咗 10 倍
+    （約 36.x 而唔係 36x.x），令 w52_low、MA20/50 同回報全部失真。
+    判法：某支 bar 嘅收市價同前後 6 日中位數差超過 3 倍（或細過三份一），
+    而且比率接近 10 嘅冪次，就將嗰支嘅 OHLC 乘返（成交量除返）。
+    連續兩三支都處理到；真暴跌/暴升（比率唔近 10 嘅冪次）唔郁。
+    """
+    if df is None or len(df) < 7 or "Close" not in df.columns:
+        return df
+    df = df.copy()
+    close = df["Close"].astype(float)
+    vals = close.to_numpy(dtype=float)
+    fixed = 0
+    for i in range(len(vals)):
+        lo, hi = max(0, i - 6), min(len(vals), i + 7)
+        neigh = [vals[j] for j in range(lo, hi)
+                 if j != i and vals[j] == vals[j] and vals[j] > 0]
+        if len(neigh) < 4 or not (vals[i] > 0):
+            continue
+        neigh.sort()
+        ref = neigh[len(neigh) // 2]
+        if ref <= 0:
+            continue
+        ratio = ref / vals[i] if vals[i] < ref else vals[i] / ref
+        if ratio < 3.0:
+            continue
+        # 搵最接近嘅 10 嘅冪次（容忍 ±25%）
+        import math
+        k = int(round(math.log10(ratio)))
+        if k < 1 or k > 3 or abs(ratio / (10 ** k) - 1.0) > 0.25:
+            continue
+        factor = float(10 ** k) if vals[i] < ref else 1.0 / float(10 ** k)
+        for col in ("Open", "High", "Low", "Close"):
+            if col in df.columns:
+                df.iloc[i, df.columns.get_loc(col)] = float(df.iloc[i, df.columns.get_loc(col)]) * factor
+        if "Volume" in df.columns:
+            df.iloc[i, df.columns.get_loc("Volume")] = float(df.iloc[i, df.columns.get_loc("Volume")]) / factor
+        fixed += 1
+    if fixed:
+        print(f"      🔧 修復 {fixed} 支尺度異常 bar（拆股雙重調整）", flush=True)
+    return df
+
+
 def _clean_history(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or len(df) == 0:
         return pd.DataFrame()
@@ -69,6 +114,7 @@ def _clean_history(df: pd.DataFrame) -> pd.DataFrame:
         df.index = df.index.tz_localize(None)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df.dropna(subset=["Close"])
+    df = _repair_scale_outliers(df)
     return df
 
 
@@ -191,6 +237,7 @@ def _history_from_bulk(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
         if getattr(sub.index, "tz", None) is not None:
             sub.index = sub.index.tz_localize(None)
         sub = sub[~sub.index.duplicated(keep="last")].sort_index()
+        sub = _repair_scale_outliers(sub)
         return drop_unfinished(ticker, sub)
     except Exception:
         return pd.DataFrame()

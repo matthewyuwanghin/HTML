@@ -1,8 +1,10 @@
 """Locally rendered, Finviz-style daily charts for Japanese tickers.
 
 Finviz's chart endpoint does not reliably support `.T` symbols.  The StockScope
-front-end expects a 466x219 WebP at `data/charts/{TICKER}.webp`, so we draw the
-same visual language from the OHLC arrays already computed by export_daily_jp.py.
+front-end expects a 466x219 display-size WebP at `data/charts/{TICKER}.webp`;
+we render at 2x (932x438) so retina/phone screens stay sharp, and the browser
+scales it down to the card size.  Drawn from the OHLC arrays already computed
+by export_daily_jp.py.
 """
 from __future__ import annotations
 
@@ -32,8 +34,25 @@ def _month_label(mmdd: str) -> str:
         return str(mmdd)
 
 
+def _fmt_price(v: float) -> str:
+    try:
+        return f"{v:,.0f}" if abs(v) >= 100 else f"{v:.2f}"
+    except Exception:
+        return str(v)
+
+
+def _fmt_vol(v: float) -> str:
+    if v >= 1e9:
+        return f"{v/1e9:.1f}B"
+    if v >= 1e6:
+        return f"{v/1e6:.0f}M"
+    if v >= 1e3:
+        return f"{v/1e3:.0f}K"
+    return f"{v:.0f}"
+
+
 def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
-    """Return a 466x219 lossless WebP chart, or None when data is unusable."""
+    """Return a 932x438 (2x) lossless WebP chart, or None when data is unusable."""
     try:
         if not ohlc:
             return None
@@ -57,7 +76,7 @@ def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
         candle_colors = np.where(up, "#159c3a", "#d62728")
         volume_colors = np.where(up, "#a9dfbf", "#f5b7b1")
 
-        fig = plt.figure(figsize=(4.66, 2.19), dpi=100, facecolor="white")
+        fig = plt.figure(figsize=(9.32, 4.38), dpi=100, facecolor="white")
         ax = fig.add_axes([0.055, 0.245, 0.855, 0.685])
         ax_v = fig.add_axes([0.055, 0.075, 0.855, 0.15], sharex=ax)
         ax.set_facecolor("white")
@@ -74,22 +93,23 @@ def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
         ax.set_axisbelow(True)
         ax.grid(True, color="#d9dde3", linewidth=0.45, alpha=0.9)
         ax.yaxis.tick_right()
-        ax.tick_params(axis="y", labelsize=5, colors="#666", pad=2)
+        ax.tick_params(axis="y", labelsize=10, colors="#666", pad=4)
         ax.tick_params(axis="x", labelbottom=False, length=0)
+        ax.yaxis.set_major_formatter(lambda v, pos: _fmt_price(v))
         ax.spines["top"].set_visible(False)
         ax.spines["left"].set_visible(False)
         ax.spines["right"].set_color("#d9dde3")
         ax.spines["bottom"].set_color("#d9dde3")
 
-        ax.vlines(x, l, h, color=candle_colors, linewidth=0.55, zorder=2)
+        ax.vlines(x, l, h, color=candle_colors, linewidth=1.1, zorder=2)
         body = np.maximum(np.abs(c - o), (y_max - y_min) * 0.0025)
         ax.bar(x, body, bottom=np.minimum(o, c), width=0.62,
                color=candle_colors, edgecolor=candle_colors,
-               linewidth=0.25, zorder=3)
+               linewidth=0.5, zorder=3)
 
-        ax.plot(x, s20, color="#8e44ad", linewidth=0.75, zorder=4)
-        ax.plot(x, s50, color="#e67e22", linewidth=0.75, zorder=4)
-        ax.plot(x, s200, color="#2980b9", linewidth=0.75, zorder=4)
+        ax.plot(x, s20, color="#8e44ad", linewidth=1.5, zorder=4)
+        ax.plot(x, s50, color="#e67e22", linewidth=1.5, zorder=4)
+        ax.plot(x, s200, color="#2980b9", linewidth=1.5, zorder=4)
 
         if n_show >= 10 and np.isfinite(c).all():
             trend = np.polyval(np.polyfit(x, c, 1), x)
@@ -105,15 +125,13 @@ def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
         change_color = "#159c3a" if change >= 0 else "#d62728"
         date_text = _month_label(dates[-1]) + " " + str(dates[-1]).split("-")[-1] if dates else ""
 
-        ax.text(0.01, 1.025, ticker.upper(), transform=ax.transAxes,
-                fontsize=7, fontweight="bold", color="#333", va="bottom")
-        ax.text(0.18, 1.025, date_text, transform=ax.transAxes,
-                fontsize=6, color="#666", va="bottom")
-        ax.text(0.99, 1.025, f"{change:+.2f} ({pct:+.2f}%)  AH: +0.00 (0.00%)",
-                transform=ax.transAxes, fontsize=5.6, color=change_color,
+        ax.text(0.01, 1.03, ticker.upper(), transform=ax.transAxes,
+                fontsize=14, fontweight="bold", color="#333", va="bottom")
+        ax.text(0.20, 1.03, date_text, transform=ax.transAxes,
+                fontsize=12, color="#666", va="bottom")
+        ax.text(0.99, 1.03, f"{change:+,.0f} ({pct:+.2f}%)",
+                transform=ax.transAxes, fontsize=11.5, color=change_color,
                 ha="right", va="bottom")
-        ax.text(0.995, 0.925, "finviz.com", transform=ax.transAxes,
-                fontsize=4.6, color="#aab4c0", ha="right", va="top")
 
         label_y = 0.965
         for label, series, color in [
@@ -122,13 +140,14 @@ def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
             ("SMA 200", s200, "#2980b9"),
         ]:
             value = series[-1] if series.size and np.isfinite(series[-1]) else float("nan")
-            text = f"{value:.2f}" if np.isfinite(value) else "n/a"
+            text = _fmt_price(value) if np.isfinite(value) else "n/a"
             ax.text(0.01, label_y, f"{label} : {text}", transform=ax.transAxes,
-                    fontsize=5.2, color=color, va="top")
+                    fontsize=10.5, color=color, va="top",
+                    bbox=dict(facecolor="white", alpha=0.65, edgecolor="none", pad=1.5))
             label_y -= 0.085
 
-        ax.text(1.008, last, f"{last:.2f}", transform=ax.get_yaxis_transform(),
-                fontsize=6, color="#111", ha="left", va="center", clip_on=False,
+        ax.text(1.008, last, _fmt_price(last), transform=ax.get_yaxis_transform(),
+                fontsize=12, color="#111", ha="left", va="center", clip_on=False,
                 bbox=dict(facecolor="#f4d03f", edgecolor="#d4ac0d",
                           boxstyle="square,pad=0.12", linewidth=0.4))
 
@@ -140,20 +159,27 @@ def render_chart_webp(ticker: str, ohlc: dict) -> bytes | None:
         ax_v.grid(True, axis="y", color="#e5e7eb", linewidth=0.4)
         ax_v.bar(x, v, width=0.62, color=volume_colors, edgecolor="none", zorder=3)
         ax_v.tick_params(axis="y", labelleft=False, length=0)
-        ax_v.tick_params(axis="x", labelsize=5.5, colors="#666", length=0, pad=2)
+        ax_v.tick_params(axis="x", labelsize=11, colors="#666", length=0, pad=4)
         for side in ("top", "right", "left"):
             ax_v.spines[side].set_visible(False)
         ax_v.spines["bottom"].set_color("#d9dde3")
         ax_v.text(0.01, 0.85, "VOL", transform=ax_v.transAxes,
-                  fontsize=5, color="#777", va="top")
-        for frac, label in ((0.33, "5M"), (0.66, "10M"), (1.0, "15M")):
-            ax_v.text(-0.01, frac, label, transform=ax_v.transAxes,
-                      fontsize=4.6, color="#888", ha="right", va="center")
+                  fontsize=10, color="#777", va="top")
+        _vtop = v_max * 1.15 if v_max > 0 else 1.0
+        for frac in (0.33, 0.66, 0.95):
+            ax_v.text(-0.01, frac, _fmt_vol(_vtop * frac), transform=ax_v.transAxes,
+                      fontsize=9.5, color="#888", ha="right", va="center")
 
-        step = max(1, n_show // 5)
-        ticks = list(range(0, n_show, step))
+        ticks, labels, seen_months = [], [], set()
+        for i, d in enumerate(dates):
+            mon = _month_label(d)
+            if mon not in seen_months:
+                ticks.append(i)
+                labels.append(mon)
+                seen_months.add(mon)
+        # 最後一支 bar 嘅月份（如果之前未出現過）由上面邏輯涵蓋；確保唔好太密
         ax_v.set_xticks(ticks)
-        ax_v.set_xticklabels([_month_label(dates[i]) if i < len(dates) else "" for i in ticks])
+        ax_v.set_xticklabels(labels)
 
         buf = BytesIO()
         fig.savefig(buf, format="png", facecolor="white", dpi=100)
