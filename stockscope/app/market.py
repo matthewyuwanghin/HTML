@@ -179,7 +179,8 @@ def pattern_freshness(ages: dict[str, int]) -> dict:
 def sector_heatmap(tickers: list[str] | None = None, period: str = "1y") -> dict:
     """11 個板塊的平均評分 + 形態強度 + 資金流向。"""
     from .analysis import analyze_technical
-    from .screener import _num, _return_pct
+    from .screener import _num
+    from .analysis import period_return
 
     tl = [t.upper() for t in (tickers or DEFAULT_UNIVERSE)]
     hist = bulk_history(tl, period=period)
@@ -198,7 +199,7 @@ def sector_heatmap(tickers: list[str] | None = None, period: str = "1y") -> dict
             pinfo = _patterns_for(t, df)
             pats = pinfo["patterns"]
             reso = pinfo["resonance"]["score"]
-            r1m = _return_pct(df["Close"], 21)
+            r1m = period_return(df["Close"], "1M")
             rs = relative_strength(df, bench)
             va = volume_anomaly(df)
         except Exception:

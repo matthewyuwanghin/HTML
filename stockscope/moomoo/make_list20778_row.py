@@ -32,6 +32,7 @@ import pandas as pd  # noqa: E402
 from app import screener as sc  # noqa: E402
 from app import profile as prof_mod  # noqa: E402
 from app import trade as trade_mod  # noqa: E402
+from app.data import drop_unfinished_bar  # noqa: E402
 from app.screener import gradeOf  # noqa: E402
 
 from export_daily import _clean_row, _ohlc, _tdx_topbottom  # noqa: E402
@@ -62,7 +63,9 @@ def to_df(bars: list[dict]) -> pd.DataFrame:
 
 def build_row(df: pd.DataFrame, stats: dict, n_const: int, fetched: str = "") -> dict:
     info = {"shortName": NAME, "longName": f"{NAME}（moomoo 板塊指數）"}
+    df = drop_unfinished_bar(df, TICKER)
     r = sc._row_from_history(TICKER, df, info)
+    r["type"] = "index"                 # 唔係個股：冇止蝕目標 / 成交額 / 倉位
 
     # 區塊資訊（不是個股）
     r["name"] = f"{NAME} · 板塊指數"

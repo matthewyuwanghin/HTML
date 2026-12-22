@@ -18,6 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .analysis import bars_per_year
+
 
 # ---------------------------------------------------------------- 共用工具
 def _v(series) -> np.ndarray:
@@ -447,11 +449,12 @@ def breakout_patterns(df: pd.DataFrame) -> list[str]:
     high, low = _v(df["High"]), _v(df["Low"])
     n = len(close)
 
-    # 52 週新高（或距高位 5% 內）
+    # 52 週新高突破：收市價高過之前一年嘅最高位（唔計最近 5 日，所以近一星期
+    # 先突破嘅都算，但一定要企喺舊高位之上）。以前距高位 5% 內就當突破。
     if n >= 200:
-        lb = min(252, n)
+        lb = min(bars_per_year(df.index), n)
         prev_high = float(np.max(high[-lb:-5]))
-        if float(close[-1]) >= prev_high * 0.95:
+        if float(close[-1]) > prev_high:
             out.append("52-Week High Breakout")
 
     # 整理區突破

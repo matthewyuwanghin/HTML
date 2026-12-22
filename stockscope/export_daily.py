@@ -7,7 +7,7 @@
   docs/data/index.json        可用日期清單
 
 用法：
-    python3 export_daily.py              # 掃全部（455 隻）
+    python3 export_daily.py              # 掃全部（app/universe.py）
     python3 export_daily.py --limit 80   # 只掃頭 80 隻（快）
     python3 export_daily.py --top 50     # 只導出頭 50 名
     python3 export_daily.py --no-charts  # 唔抓 Finviz 圖（快 4 分鐘）
@@ -36,6 +36,8 @@ import pandas as pd
 # 一定要喺 import app 之前設，避免寫入 home 目錄
 os.environ.setdefault("STOCK_CACHE", "/tmp/stock-cache")
 os.environ.setdefault("AUTOWARM", "0")
+# 只用收市後數據：美股未收市就掉走今日嗰支「半日K」（見 app/data.py）
+os.environ.setdefault("DAILY_CLOSE_ONLY", "1")
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -45,7 +47,7 @@ from app.data import bulk_history       # noqa: E402
 from app import profile as prof_mod     # noqa: E402
 from app import market as mkt           # noqa: E402
 from app import backtest as bt          # noqa: E402
-from app.patterns import get_weights    # noqa: E402
+from app.patterns import get_weights, weighted_resonance  # noqa: E402
 from app.version import VERSION         # noqa: E402
 from app.universe import DEFAULT_UNIVERSE  # noqa: E402
 from app import trade as trade_mod        # noqa: E402
@@ -160,8 +162,9 @@ def _ohlc(df, n: int = 160) -> dict | None:
 
         idx = df.index[-n:]
         d = df.loc[idx]
+        nd = trade_mod.price_digits(float(c.iloc[-1]))   # 細價股保留多啲小數
 
-        def rnd(series, digits=2):
+        def rnd(series, digits=nd):
             out = []
             for x in series.loc[idx]:
                 try:
@@ -186,9 +189,9 @@ def _ohlc(df, n: int = 160) -> dict | None:
             "s20": rnd(sma[20]),
             "s50": rnd(sma[50]),
             "s200": rnd(sma[200]),
-            "m": rnd(macd, 3),
-            "sg": rnd(signal, 3),
-            "mh": rnd(hist, 3),
+            "m": rnd(macd, max(3, nd + 1)),
+            "sg": rnd(signal, max(3, nd + 1)),
+            "mh": rnd(hist, max(3, nd + 1)),
             "t": dates,
         }
     except Exception as e:  # noqa: BLE001
@@ -392,6 +395,26 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
     }
 
 
+def _reweight(row: dict) -> None:
+    """用今次回測嘅權重重計「共振」加權分（掃描嗰陣仲係預設權重）。"""
+    score = weighted_resonance(row.get("patterns") or [])["score"]
+    row["weighted_resonance"] = row["resonance_weighted"] = score
+
+
+def _reweight_north_america() -> None:
+    """list20778.json 喺另一個 process 產生，用緊預設權重 → 同樣重計。"""
+    p = OUT / "list20778.json"
+    if not p.exists():
+        return
+    try:
+        row = json.loads(p.read_text(encoding="utf-8"))
+        _reweight(row)
+        p.write_text(json.dumps(row, ensure_ascii=False, separators=(",", ":")),
+                     encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        print(f"      ⚠️ 北美地區共振重計失敗：{e}", flush=True)
+
+
 def _update_north_america() -> None:
     """抓 moomoo「北美地區」（LIST20778 / BK20778）板塊指數，寫成 list20778.json。
 
@@ -492,6 +515,10 @@ def main() -> int:
     else:
         print("[2/4] 跳過回測", flush=True)
 
+    # 掃描嗰陣仲未有今次回測嘅權重 → 共振分要重計
+    for r in rows:
+        _reweight(r)
+
     # ---- 寫檔
     print("[3/4] 寫入 JSON …", flush=True)
     # 抽取 OHLC（走勢圖用）
@@ -520,10 +547,20 @@ def main() -> int:
     if args.top:
         payload_rows = payload_rows[: args.top]
     _update_pattern_state(payload_rows, today)
+    # 冇評分嘅（現金類）排最後；其他保持 screener 嘅分數次序
+    payload_rows.sort(key=lambda r: r.get("score") is None)
+
+    # 股價數據日期（美股最後一個完整交易日），同「更新時間」分開顯示
+    bar_dates = [hist[r["ticker"]].index[-1].strftime("%Y-%m-%d")
+                 for r in payload_rows
+                 if r.get("type") != "crypto" and r["ticker"] in hist
+                 and len(hist[r["ticker"]])]
+    asof = max(bar_dates) if bar_dates else None
 
     payload = {
         "generated": hkt_now(),
         "date": today,
+        "asof": asof,
         "version": VERSION,
         "universe": len(tickers),
         "scored": len(payload_rows),
@@ -543,6 +580,7 @@ def main() -> int:
 
     # ---- 北美地區（LIST20778）板塊指數：moomoo 數據，畀 build_page 併入美股清單
     _update_north_america()
+    _reweight_north_america()
 
     (HIST / f"{today}.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),

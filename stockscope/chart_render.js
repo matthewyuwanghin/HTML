@@ -253,7 +253,7 @@
          (lastC >= (O[n - 1] != null ? O[n - 1] : lastC) ? C_UP : C_DN) + '"/>';
     g += '<text x="' + (W - MR + 6) + '" y="' + (lastY + 4).toFixed(1) +
          '" fill="#04101b" font-size="10" font-weight="700" font-family="ui-monospace,Menlo,monospace">' +
-         nf(lastC, 2) + '</text>';
+         nf(lastC, lastC < 1 ? 4 : 2) + '</text>';
 
     /* ---- 大資金（龍頭之神）---- */
     var rsv = [], dv1 = [], dv2 = [], dma = [];
@@ -392,6 +392,14 @@
   /* --------------------------------------------------------------
      Finviz 大圖彈窗（手機用：撳圖放大，唔使捲）
      -------------------------------------------------------------- */
+  function scoreTag(r, col) {
+    if (r.score == null)
+      return '<span style="font-size:13px;color:var(--faint);font-weight:700">' + (r.cash_like ? '現金類' : '—') + '</span>';
+    return '<span class="g g-' + esc(String(r.grade || '?')) +
+      '" style="width:26px;height:26px;font-size:12px">' + esc(String(r.grade || '?')) + '</span>' +
+      '<span style="font-size:13px;color:' + col + ';font-weight:700">' + r.score.toFixed(0) + ' 分</span>';
+  }
+
   function openFinviz(ticker) {
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
@@ -406,10 +414,7 @@
       '<span style="font-size:15px;font-weight:800">' + money(r.price) + '</span>' +
       '<span class="' + cls(r.change_pct) + '" style="font-size:13px;font-weight:700">' +
       pct(r.change_pct) + '</span>' +
-      '<span class="g g-' + esc(String(r.grade || '?')) +
-      '" style="width:26px;height:26px;font-size:12px">' + esc(String(r.grade || '?')) + '</span>' +
-      '<span style="font-size:13px;color:' + col + ';font-weight:700">' +
-      (r.score || 0).toFixed(0) + ' \u5206</span>';
+      scoreTag(r, col);
 
     var hasChart = (window.__CHARTS__ || []).indexOf(ticker) >= 0;
     var html = '';
@@ -427,13 +432,13 @@
                             r.ohlc && r.ohlc.t, 100)
                 : '') +
               '</div>' +
-              '<div class="fvmw tbmw" style="border-radius:7px;margin-top:6px">' +
-              '<div class="fvml"><span style="color:#22c55e"><i style="background:#22c55e"></i>\u9802\u5e95</span>' +
+              (r.cash_like ? '' : '<div class="fvmw tbmw" style="border-radius:7px;margin-top:6px">' +
+              '<div class="fvml"><span style="color:#15803d"><i style="background:#22c55e"></i>\u9802\u5e95</span>' +
                 '<span style="opacity:.55"><i style="background:#e2e8f0"></i>YJD</span>' +
-                '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8d8b\u52bf</span>' +
+                '<span style="opacity:.55"><i style="background:#fbbf24"></i>趨勢</span>' +
                 '<span style="opacity:.55"><i style="background:#a855f7"></i>\u9802\u90e8</span></div>' +
               (typeof tdxPanel === 'function' ? tdxPanel(r.ohlc, 108) : '') +
-              '</div>';
+              '</div>');
     } else {
       var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 60));
       html = fullChart(r.ohlc, { w: avail });
@@ -465,12 +470,9 @@
       '<span style="font-size:15px;font-weight:800">' + money(r.price) + '</span>' +
       '<span class="' + cls(r.change_pct) + '" style="font-size:13px;font-weight:700">' +
       pct(r.change_pct) + '</span>' +
-      '<span class="g g-' + esc(String(r.grade || '?')) +
-      '" style="width:26px;height:26px;font-size:12px">' + esc(String(r.grade || '?')) + '</span>' +
-      '<span style="font-size:13px;color:' + col + ';font-weight:700">' +
-      (r.score || 0).toFixed(0) + ' 分</span>' +
-      '<span class="pc ' + ((r.pattern_count || 0) >= 20 ? 'pc-3' :
-        (r.pattern_count || 0) >= 15 ? 'pc-2' : 'pc-1') + '">' + (r.pattern_count || 0) + ' 形態</span>';
+      scoreTag(r, col) +
+      (r.cash_like ? '' : '<span class="pc ' + ((r.pattern_count || 0) >= 20 ? 'pc-3' :
+        (r.pattern_count || 0) >= 15 ? 'pc-2' : 'pc-1') + '">' + (r.pattern_count || 0) + ' 形態</span>');
 
     // 按可用寬度畫圖（最少 640，最多 1180）
     var avail = Math.max(640, Math.min(1180, (window.innerWidth || 1200) - 120));

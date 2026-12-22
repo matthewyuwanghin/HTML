@@ -3,14 +3,14 @@ name: Scan Watchdog
 # ============================================================
 # Safety net for the daily scans.
 #
-# Expected schedule:  US scan 23:07 HKT, JP scan 11:07 HKT, StockScope 02:03 HKT
+# Expected schedule:  US scan 23:07 HKT, JP scan 11:07 HKT, StockScope 06:17 HKT
 # This watchdog checks shortly afterwards:
 #   - if the scan ran (or is running) successfully → does nothing
 #   - if it was dropped / failed / never started → re-triggers it
 #
 # StockScope (stockscope.yml) = 美股 437 隻 + MPF 60 隻基金，一次過抓完。
 # 見實測記錄：GitHub 排程偶爾會遲成 13 小時，所以 StockScope 嘅檢查
-# 同時兼任「確保喺 02:03 HKT 左右真係跑咗」嘅角色。
+# 同時兼任「確保喺 06:17 HKT 左右真係跑咗」嘅角色。
 #
 # Cron times are deliberately off the hour (:25 / :45) to avoid
 # the same GitHub top-of-hour load drops we are guarding against.
@@ -26,11 +26,11 @@ on:
     - cron: '25 3 * * *'
     - cron: '45 3 * * *'
     - cron: '15 4 * * *'
-    # StockScope checks — 02:35, 02:55 & 03:25 HKT (18:35, 18:55 & 19:25 UTC)
+    # StockScope checks — 06:47, 07:07 & 07:37 HKT (22:47, 23:07 & 23:37 UTC)
     # 美股 + MPF 喺同一個 workflow 內抓，所以只需要檢查一個 workflow
-    - cron: '35 18 * * *'
-    - cron: '55 18 * * *'
-    - cron: '25 19 * * *'
+    - cron: '47 22 * * *'
+    - cron: '7 23 * * *'
+    - cron: '37 23 * * *'
   # Manual trigger for testing
   workflow_dispatch:
     inputs:
@@ -74,7 +74,7 @@ jobs:
             case "${SCHEDULE_CRON:-}" in
               "25 15 * * *"|"45 15 * * *"|"15 16 * * *") TARGET="us" ;;
               "25 3 * * *"|"45 3 * * *"|"15 4 * * *")   TARGET="jp" ;;
-              "35 18 * * *"|"55 18 * * *"|"25 19 * * *") TARGET="stockscope" ;;
+              "47 22 * * *"|"7 23 * * *"|"37 23 * * *") TARGET="stockscope" ;;
               *) TARGET="both" ;;
             esac
           fi
@@ -87,10 +87,11 @@ jobs:
           # ---------- helpers ----------
           # window start = today 15:00 UTC (23:00 HKT) for US,
           #                today 03:00 UTC (11:00 HKT) for JP,
-          #                today 18:00 UTC (02:00 HKT) for StockScope
+          #                latest 22:00 UTC (06:00 HKT) for StockScope
+          #                (still correct when a delayed check runs after 00:00 UTC)
           US_WINDOW=$(date -u -d "$(date -u +%F) 15:00:00" +%s)
           JP_WINDOW=$(date -u -d "$(date -u +%F) 03:00:00" +%s)
-          SS_WINDOW=$(date -u -d "$(date -u +%F) 18:00:00" +%s)
+          SS_WINDOW=$(date -u -d "$(date -u -d '-22 hours' +%F) 22:00:00" +%s)
 
           # build auth args only when a token exists (public repos can be read anonymously)
           auth_args=()

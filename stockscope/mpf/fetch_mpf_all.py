@@ -98,7 +98,10 @@ ASSET_MAP = [
 ]
 
 
-def _asset(cat: str) -> str:
+def _asset(cat: str, name: str = "") -> str:
+    # BCT 計劃用合併類別「債券/貨幣市場基金」，要靠基金名分開
+    if "債券/貨幣市場" in cat:
+        return "債券" if "債券" in name else "貨幣市場"
     for k, v in ASSET_MAP:
         if k in cat:
             return v
@@ -164,7 +167,7 @@ def fetch_info() -> list[dict]:
             "name": d.get("成分基金", ""),
             "provider": d.get("受託人", ""),
             "asset_class_full": cat,
-            "asset": _asset(cat),
+            "asset": _asset(cat, d.get("成分基金", "")),
             "launch": d.get("推出日期", ""),
             "size_mhkd": _num(d.get("基金規模 (百萬港元)")),
             "risk_level": _num(d.get("風險級別")),
@@ -192,7 +195,9 @@ def _prev_info() -> list[dict]:
     out = []
     for f in prev:
         if f.get("scheme") and f.get("name"):
-            out.append({k: f.get(k) for k in keys})
+            row = {k: f.get(k) for k in keys}
+            row["asset"] = _asset(row.get("asset_class_full") or "", row.get("name") or "")
+            out.append(row)
     return out
 
 
@@ -406,7 +411,7 @@ def main() -> int:
             n_cal = 0
             for f in bct:
                 if not f.get("asset"):
-                    f["asset"] = _asset(f.get("asset_class_full") or "")
+                    f["asset"] = _asset(f.get("asset_class_full") or "", f.get("name") or "")
                 n, cls = _nkey(f.get("name"))
                 if not cls and f.get("unit_class"):
                     # BCT build_funds 嘅名冇單位類別後綴（例如「景順亞洲股票基金」），

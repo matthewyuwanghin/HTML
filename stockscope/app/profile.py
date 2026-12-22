@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import statistics as st
 
+from .trade import price_digits
+
 
 def _bins(n: int = 20) -> int:
     return n
@@ -71,10 +73,16 @@ def volume_profile(ohlc: dict, n_bins: int = 20) -> list[list[float]] | None:
     if total <= 0:
         return None
 
+    nd = price_digits(float(c[-1]))
     return [
-        [round(lo + i * step, 2), round(lo + (i + 1) * step, 2), round(bins[i] / total * 100, 2)]
+        [round(lo + i * step, nd), round(lo + (i + 1) * step, nd), round(bins[i] / total * 100, 2)]
         for i in range(n_bins)
     ]
+
+
+# 圖表期內最高價係現價呢個倍數或以上（暴跌 / 合股調整）→ 20 個價位箱每個
+# 都闊過現價一半，籌碼分布冇意義（SXTC 出過 POC $14,640、現價 $0.71）
+DISTORTED_RATIO = 10
 
 
 def compute_profile(row: dict) -> dict | None:
@@ -84,6 +92,8 @@ def compute_profile(row: dict) -> dict | None:
     if not c or len(c) < 30:
         return None
     price = float(row["price"])
+    if price > 0 and ohlc.get("h") and max(ohlc["h"]) >= DISTORTED_RATIO * price:
+        return {"distorted": True}
 
     vp = volume_profile(ohlc, 20)
     if not vp:
@@ -150,17 +160,18 @@ def compute_profile(row: dict) -> dict | None:
     elif ac_dist is not None and ac_dist < -8:
         label += f" · 低過成本 {abs(ac_dist):.0f}%（多人蝕錢）"
 
+    nd = price_digits(price)
     return {
         "vp": vp,
-        "poc": round(poc, 2),
-        "vah": round(vah, 2),
-        "val": round(val, 2),
-        "ac": round(ac, 2),
+        "poc": round(poc, nd),
+        "vah": round(vah, nd),
+        "val": round(val, nd),
+        "ac": round(ac, nd),
         "ac_dist": round(ac_dist, 2) if ac_dist is not None else None,
         "trapped": round(trapped, 1),
         "profit": round(profit, 1),
-        "sup": round((sup[0] + sup[1]) / 2, 2) if sup else None,
-        "res": round((res[0] + res[1]) / 2, 2) if res else None,
+        "sup": round((sup[0] + sup[1]) / 2, nd) if sup else None,
+        "res": round((res[0] + res[1]) / 2, nd) if res else None,
         "conc": round(hhi, 3),
         "label": label,
     }

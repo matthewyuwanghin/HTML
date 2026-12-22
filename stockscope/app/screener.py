@@ -21,7 +21,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
 
-from .analysis import analyze_technical, _num, _fmt_money
+from .analysis import (analyze_technical, bars_per_year, period_return, week52_range,
+                       _num, _fmt_money)
 from .patterns import detect_all, resonance, weighted_resonance, PATTERN_GROUP
 from .data import get_info, get_dividends_12m, bulk_history
 from .universe import DEFAULT_UNIVERSE, asset_type
@@ -125,20 +126,11 @@ def _candles(df: pd.DataFrame, w: int = 118, h: int = 46, n: int = 26) -> str:
             f'{ma}{"".join(bars)}</svg>')
 
 
-def _return_pct(c: pd.Series, n: int) -> float | None:
-    if len(c) <= n:
-        return None
-    base = float(c.iloc[-1 - n])
-    if base == 0:
-        return None
-    return _num((float(c.iloc[-1]) / base - 1) * 100)
-
-
 def _volatility(c: pd.Series, n: int = 63) -> float | None:
     r = c.tail(n).pct_change().dropna()
     if len(r) < 10:
         return None
-    return _num(float(r.std()) * (252 ** 0.5) * 100)
+    return _num(float(r.std()) * (bars_per_year(c.index) ** 0.5) * 100)
 
 
 _NAMES: dict = {}
@@ -210,8 +202,7 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
     last = float(c.iloc[-1])
     prev = float(c.iloc[-2]) if len(c) > 1 else last
     tech = analyze_technical(df, info)
-    hi = float(c.tail(252).max())
-    lo = float(c.tail(252).min())
+    hi, lo = week52_range(df)
     kind = asset_type(ticker)
     _pinfo = _patterns_for(ticker, df)
     pats = _pinfo["patterns"]
@@ -224,13 +215,7 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
         "type": kind,
         "price": _num(last),
         "change_pct": _num((last / prev - 1) * 100 if prev else None),
-        "returns": {
-            "1W": _return_pct(c, 5),
-            "1M": _return_pct(c, 21),
-            "3M": _return_pct(c, 63),
-            "6M": _return_pct(c, 126),
-            "1Y": _return_pct(c, 252),
-        },
+        "returns": {k: period_return(c, k) for k in ("1W", "1M", "3M", "6M", "1Y")},
         "rsi": tech["rsi"],
         "tech_score": tech["score"],
         "fund_score": None,          # filled in on the detail page
