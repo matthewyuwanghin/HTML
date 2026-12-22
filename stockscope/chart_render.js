@@ -95,8 +95,29 @@
         if (v != null && v < pLo) pLo = v;
       });
     }
-    var pPad = (pHi - pLo) * 0.06 || 1;
-    pHi += pPad; pLo -= pPad;
+    /* ---- 極端價位差距（合股／暴跌）→ 改用對數刻度 ----
+       例：SXTC 一年內由 536,000 跌到 0.71；線性刻度只會變一條垂直線，乜都睇唔到。
+       對數刻度下每一段升跌都睇得返，軸上標 10 嘅次方。 */
+    var LOGY = (pHi > 0 && pLo > 0 && pHi / pLo > 50);
+    var lg = function (v) { return Math.log(Math.max(v, 1e-12)) / Math.LN10; };
+    function logTicks(lo, hi, want) {
+      var a = Math.ceil(lg(lo)), b = Math.floor(lg(hi)), out = [], k;
+      for (k = a; k <= b; k++) out.push(Math.pow(10, k));
+      if (out.length > (want || 5) + 2) {
+        var step = Math.ceil(out.length / (want || 5));
+        out = out.filter(function (_, i2) { return i2 % step === 0; });
+      }
+      if (out.length < 2) out = [lo, hi];
+      return out;
+    }
+    var pPad = (pHi - pLo) * 0.06 || 1, pY0, pY1;
+    if (LOGY) {
+      var _lp = (lg(pHi) - lg(pLo)) * 0.06 || 0.02;
+      pY0 = lg(pLo) - _lp; pY1 = lg(pHi) + _lp;
+      pLo = Math.pow(10, pY0); pHi = Math.pow(10, pY1);
+    } else {
+      pHi += pPad; pLo -= pPad; pY0 = pLo; pY1 = pHi;
+    }
 
     var vHi = 0;
     for (i = 0; i < n; i++) if ((V[i] || 0) > vHi) vHi = V[i] || 0;
@@ -117,7 +138,7 @@
     /* ---- 座標函數 ---- */
     var bw = PW / n;                                  // 每根闊度
     var X = function (i) { return ML + bw * (i + 0.5); };
-    var PY = function (v) { return y0 + (pHi - v) / (pHi - pLo) * MH; };
+    var PY = function (v) { return y0 + (pY1 - (LOGY ? lg(v) : v)) / (pY1 - pY0) * MH; };
     var VY = function (v) { return vy1 - (v / vHi) * VH; };
     var DY = function (v) { return dy0 + (dHi - v) / (dHi - dLo) * DM; };
     var cw = Math.max(1.2, bw * 0.62);                // 蠟燭身闊
@@ -126,7 +147,7 @@
     var defs = '';
 
     /* ---- 主圖格線 + 右軸價格 ---- */
-    var pT = ticks(pLo, pHi, W < 700 ? 4 : 6);
+    var pT = LOGY ? logTicks(pLo, pHi, W < 700 ? 4 : 6) : ticks(pLo, pHi, W < 700 ? 4 : 6);
     pT.forEach(function (v) {
       var yy = PY(v).toFixed(1);
       g += '<line x1="' + ML + '" y1="' + yy + '" x2="' + (W - MR) + '" y2="' + yy +
@@ -300,12 +321,12 @@
       g += '<polyline points="' + gp.join(' ') + '" fill="none" stroke="#fbbf24" stroke-width="1.8"' +
            ' stroke-linecap="round" stroke-linejoin="round"/>';
     g += '<text x="' + (ML + 2) + '" y="' + (gy0 + 11) + '" fill="' + C_AXIS +
-         '" font-size="9.5" font-weight="700" letter-spacing=".04em">大資金</text>';
+         '" font-size="9.5" font-weight="700" letter-spacing=".04em">動能</text>';
     g += '<line x1="' + (ML + 2) + '" y1="' + (gy0 + 15) + '" x2="' + (ML + 58) + '" y2="' +
          (gy0 + 15) + '" stroke="' + C_GRID + '" stroke-width="1"/>';
     g += '<text x="' + (W - 6) + '" y="' + ((gy0 + gy1) / 2).toFixed(1) + '" fill="' + C_AXIS +
          '" font-size="9" opacity=".85" transform="rotate(90 ' + (W - 6) + ' ' +
-         ((gy0 + gy1) / 2).toFixed(1) + ')" text-anchor="middle">資金</text>';
+         ((gy0 + gy1) / 2).toFixed(1) + ')" text-anchor="middle">動能</text>';
 
     /* ---- X 軸日期（45° 旋轉）---- */
     var wantT = W < 700 ? 5 : 8;
@@ -480,7 +501,22 @@
     var _ch = fullChart(r.ohlc, { w: avail });
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
-    document.getElementById('cbody').innerHTML = _ch;
+    // 極端價位（合股／暴跌）→ 圖用對數刻度，喺圖上面用 HTML 講清楚（唔會壓住 K 線）
+    var _cc = (r.ohlc && r.ohlc.c) || [], _pos = [], _kx;
+    for (_kx = 0; _kx < _cc.length; _kx++) if (_cc[_kx] > 0) _pos.push(_cc[_kx]);
+    var _logNote = '';
+    if (_pos.length > 5) {
+      var _mn = Math.min.apply(null, _pos), _mx = Math.max.apply(null, _pos);
+      if (_mn > 0 && _mx / _mn > 50) {
+        _logNote = '<div style="display:flex;gap:7px;align-items:flex-start;background:rgba(245,158,11,.12);' +
+          'border:1px solid rgba(245,158,11,.34);border-radius:7px;padding:6px 9px;margin:0 0 7px;' +
+          'font-size:11.5px;line-height:1.5;color:#fbbf24"><span>\u2696\ufe0f</span><span>' +
+          '\u5c0d\u6578\u523b\u5ea6\uff1a\u6b64\u80a1\u50f9\u4f4d\u66fe\u51fa\u73fe\u6975\u7aef\u8df3\u8b8a' +
+          '\uff08\u5408\u80a1\uff0f\u66b4\u8dcc\uff09\uff0cY \u8ef8\u7528\u5c0d\u6578\u6bd4\u4f8b\uff0c' +
+          '\u6bcf\u4e00\u6bb5\u5347\u8dcc\u90fd\u7747\u5f97\u6e05\u695a\u3002</span></div>';
+      }
+    }
+    document.getElementById('cbody').innerHTML = _logNote + _ch;
 
     var modal = document.getElementById('chart-modal');
     if (modal) {

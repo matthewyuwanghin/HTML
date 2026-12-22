@@ -1239,7 +1239,8 @@ def is_52_week_high_breakout(df):
         close = safe_get_values(df['Close'])
         lookback = min(252, len(high))
         prev_high = float(np.max(high[-lookback:-5]))
-        return float(close[-1]) >= prev_high * 0.95
+        # 真突破：收市價高過之前一年高位（唔計最近 5 日），同 StockScope 版一致
+        return float(close[-1]) > prev_high
     except Exception:
         return False
 

@@ -1520,7 +1520,7 @@ def is_piercing_line(df):
 # ============================================================
 
 def is_52_week_high_breakout(df):
-    """52-Week High Breakout or near it"""
+    """52-Week High Breakout — close above the prior 1-year high (last 5 bars excluded)."""
     try:
         if len(df) < 200:  # Reduced from 252
             return False
@@ -1532,11 +1532,11 @@ def is_52_week_high_breakout(df):
         lookback = min(252, len(high))
         prev_high = float(np.max(high[-lookback:-5]))
         
-        # Current price near or above 52-week high
+        # 真突破：收市價一定要高過之前一年高位（唔計最近 5 日）。
+        # 以前用「距高位 5% 內」都當突破，結果成 20 隻被標成 52 週新高，
+        # 同 StockScope 版（app/patterns.py）嘅定義唔一致。
         current = float(close[-1])
-        near_high = current >= prev_high * 0.95  # Within 5% of high
-        
-        return near_high
+        return current > prev_high
     except Exception:
         return False
 

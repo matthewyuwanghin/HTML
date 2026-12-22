@@ -169,8 +169,14 @@ def analyze_technical(df: pd.DataFrame, info: dict) -> dict:
     atr_pct = _r(a.iloc[-1] / last * 100) if _num(a.iloc[-1]) else None
 
     range_hi, range_lo = week52_range(df)
-    hi52 = _num(info.get("fiftyTwoWeekHigh")) or _num(range_hi) or last
-    lo52 = _num(info.get("fiftyTwoWeekLow")) or _num(range_lo) or last
+    # Yahoo 嘅 fiftyTwoWeekHigh/Low 有時係未調整拆股（或者係壞數據），同我哋自己
+    # 條歷史可以差幾個數量級（例：SXTC 報 209,400,000、FGL 報 3,163）。
+    # 只信「同自己計出嚟相差 3 倍之內」嘅官方值，否則用自己嘅。
+    _info_hi, _info_lo = _num(info.get("fiftyTwoWeekHigh")), _num(info.get("fiftyTwoWeekLow"))
+    _hi_ok = _info_hi and _info_hi > 0 and (_info_hi <= range_hi * 3 or range_hi <= 0)
+    _lo_ok = _info_lo and _info_lo > 0 and (_info_lo * 3 >= range_lo or range_lo <= 0)
+    hi52 = (_info_hi if _hi_ok else None) or _num(range_hi) or last
+    lo52 = (_info_lo if _lo_ok else None) or _num(range_lo) or last
     w52pos = _r(week52_position(last, hi52, lo52), 0)
 
     o = obv(df)
