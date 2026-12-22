@@ -140,5 +140,18 @@ jobs:
             echo "No changes — nothing to commit."
           else
             git commit -m "Auto-update JP StockScope - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M:%S') HKT"
-            git push
+            # 其他 workflow（US StockScope / pattern report / HKEX 等）會同時推同一個 branch，
+            # 被拒（! [rejected] fetch first）就 pull --rebase 再試，最多 6 次（同 stockscope.yml 一致）
+            for i in 1 2 3 4 5 6; do
+              if git push; then
+                echo "✅ 已推送（第 $i 次嘗試）"
+                exit 0
+              fi
+              echo "⚠️ 第 $i 次 push 被拒 — 同步遠端再試"
+              git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
+                || { git rebase --abort 2>/dev/null || true; git pull --no-rebase origin "${GITHUB_REF_NAME}" || true; }
+              sleep 15
+            done
+            echo "::error::push 6 次都失敗，請檢查 repo 有冇衝突"
+            exit 1
           fi
