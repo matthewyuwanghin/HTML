@@ -502,6 +502,17 @@ border-radius:1px;box-shadow:0 0 3px rgba(255,255,255,.7)}
 font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
 .vp-ft b{color:#cbd5e1;font-weight:700}
 .vp-sum{margin:6px 0 0;font-size:10px;color:#94a3b8;line-height:1.5}
+/* ===== AI 分析（圖表下便）===== */
+.ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);
+border:1px solid rgba(91,141,239,.18);border-left:3px solid #94a3b8;border-radius:9px;
+font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
+.ai-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.ai-t{font-size:11px;font-weight:800;color:var(--text);letter-spacing:.03em;white-space:nowrap}
+.ai-v{font-size:12.5px;font-weight:800;white-space:nowrap}
+.ai-sc{font-size:10px;font-weight:700;color:var(--faint);white-space:nowrap}
+.ai-b{padding:1px 0}
+.ai-d{margin-top:4px;font-size:9px;color:var(--faint)}
+
 """
 
 JS = r"""
@@ -517,6 +528,71 @@ if($('#theme'))$('#theme').onclick=()=>setTheme(
 const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
 const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
+/* ===== AI 分析：值唔值得現價入手（規則模板，按現有指標即時生成）===== */
+function usVerdict(r){
+  var s=(r.score==null?null:+r.score);
+  var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);
+  var lbl='數據不足',col='#94a3b8';
+  if(s!=null){
+    if(s>=70){ if(hot){lbl='強勢但偏追高';col='#d97706';} else {lbl='值得入手';col='#22c55e';} }
+    else if(s>=55){lbl='可分批入手';col='#d97706';}
+    else if(s>=40){lbl='觀望為主';col='#ea580c';}
+    else {lbl='暫避';col='#dc2626';}
+  }
+  var cand=[];
+  function add(t,w){ if(t)cand.push([t,w]); }
+  if(r.ds!=null){
+    if(r.ds===0)add('今日破頂創新高',9);
+    else if(r.ds<=2)add('剛破頂 '+r.ds+' 日，新鮮度高',8);
+    else if(r.ds<=10)add(r.ds+' 日前破頂，趨勢仲新鮮',6);
+    else if(r.ds>=40)add('距上次破頂已 '+r.ds+' 日，趨勢轉弱',5);
+  }
+  if(r.d_ma50!=null){
+    if(r.d_ma50>=30)add('距 MA50 '+pct(r.d_ma50)+'，拉得太遠',8);
+    else if(r.d_ma50>=18)add('企喺 MA50 之上 '+pct(r.d_ma50)+'，趨勢強',7);
+    else if(r.d_ma50>0)add('企喺 MA50 之上 '+pct(r.d_ma50),5);
+    else if(r.d_ma50>-12)add('跌穿 MA50 '+pct(r.d_ma50)+'，趨勢偏弱',7);
+    else add('跌穿 MA50 '+pct(r.d_ma50)+'，明顯弱勢',9);
+  }
+  if(r.rsi!=null){
+    if(r.rsi>=75)add('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調',8);
+    else if(r.rsi>=55)add('RSI '+(+r.rsi).toFixed(0)+' 偏強',5);
+    else if(r.rsi>=45)add('RSI '+(+r.rsi).toFixed(0)+' 中性',2);
+    else if(r.rsi>=30)add('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
+    else add('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈',4);
+  }
+  if(r.rr!=null&&isFinite(r.rr)){
+    if(r.rr>=1.8)add('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
+    else if(r.rr>=1.2)add('風報比 1:'+(+r.rr).toFixed(1)+'，合理',4);
+    else add('風報比只有 1:'+(+r.rr).toFixed(1)+'，追入唔抵',7);
+  }
+  if(r.atr_pct!=null){
+    if(r.atr_pct>=6)add('日波幅 '+(+r.atr_pct).toFixed(1)+'% 好大，倉位要細',7);
+    else if(r.atr_pct>=3.5)add('日波幅 '+(+r.atr_pct).toFixed(1)+'%，波動偏大',4);
+    else if(r.atr_pct<=2)add('日波幅細，幾穩陣',3);
+  }
+  var y1=r.returns&&r.returns['1Y'];
+  if(y1!=null){
+    if(y1>=25)add('近 1 年升 '+pct(y1)+'，長線趨勢勁',6);
+    else if(y1<=-25)add('近 1 年跌 '+pct(y1)+'，長線仲係弱勢',7);
+  }
+  cand.sort(function(a,b){return b[1]-a[1];});
+  var pts=cand.slice(0,3).map(function(c){return c[0];});
+  return {lbl:lbl,col:col,pts:pts};
+}
+function usPanelHtml(r){
+  var v=usVerdict(r);
+  if(!v.pts.length)return '';
+  var h='<div class="ai" style="border-left-color:'+v.col+'">';
+  h+='<div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>'+
+     '<span class="ai-v" style="color:'+v.col+'">'+v.lbl+'</span>'+
+     '<span class="ai-sc">'+(r.score==null?'':('評分 '+(+r.score).toFixed(0)+(r.grade?' / '+r.grade:'')))+'</span></div>';
+  for(var i=0;i<v.pts.length;i++)h+='<div class="ai-b">· '+v.pts[i]+'</div>';
+  h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議</div></div>';
+  return h;
+}
+window.usPanelHtml=usPanelHtml;
+
 
 const SCACHE=new Map();
 function sparkSvg(ohlc, big, wide){
@@ -938,6 +1014,8 @@ function drawCards(rows){
          '</div>'+
          tdxWrap(r);
     }
+    // AI 分析（圖表下便）
+    h+=usPanelHtml(r);
     // 大資金（龍頭之神）
     h+=dragonPanel(r, 64);
     // ===== 交易決策五指標 =====
@@ -1031,6 +1109,7 @@ function drawCards(rows){
       hd.onclick=ev=>{ ev.stopPropagation();
         hd.parentElement.classList.toggle('open'); };
     });
+    c.querySelectorAll('.ai').forEach(p=>{p.onclick=ev=>ev.stopPropagation();});
   });
 }
 

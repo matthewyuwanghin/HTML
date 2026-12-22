@@ -85,3 +85,14 @@ cursor:pointer;max-width:170px}
     white-space:normal;line-height:1.35;padding-bottom:1px}
   #mpfbody .fvpx{margin-left:auto}
 }
+
+/* ===== AI 分析（圖表下便）===== */
+.ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);
+border:1px solid rgba(91,141,239,.18);border-left:3px solid #94a3b8;border-radius:9px;
+font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
+.ai-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.ai-t{font-size:11px;font-weight:800;color:var(--text);letter-spacing:.03em;white-space:nowrap}
+.ai-v{font-size:12.5px;font-weight:800;white-space:nowrap}
+.ai-sc{font-size:10px;font-weight:700;color:var(--faint);white-space:nowrap}
+.ai-b{padding:1px 0}
+.ai-d{margin-top:4px;font-size:9px;color:var(--faint)}

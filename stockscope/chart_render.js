@@ -439,6 +439,8 @@
       html = fullChart(r.ohlc, { w: avail });
     }
 
+    if (typeof window.usPanelHtml === 'function')
+      html += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     document.getElementById('cbody').innerHTML = html;
     var note = document.getElementById('cnote');
     if (note) {
@@ -472,7 +474,10 @@
 
     // 按可用寬度畫圖（最少 640，最多 1180）
     var avail = Math.max(640, Math.min(1180, (window.innerWidth || 1200) - 120));
-    document.getElementById('cbody').innerHTML = fullChart(r.ohlc, { w: avail });
+    var _ch = fullChart(r.ohlc, { w: avail });
+    if (typeof window.usPanelHtml === 'function')
+      _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
+    document.getElementById('cbody').innerHTML = _ch;
 
     var modal = document.getElementById('chart-modal');
     if (modal) {

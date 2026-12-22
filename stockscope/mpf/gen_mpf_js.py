@@ -688,6 +688,83 @@ JS = r"""(function () {
     return h + '</div>';
   }
 
+
+  /* ── AI 分析：值唔值得現價買入（按技術分／回報／波幅／收費即時生成）── */
+  function aiPanel(t, f) {
+    var pts = [], lbl = '', col = '#94a3b8', scTxt = '';
+    var cr = (f && f.cum_return) || {};
+    function cand(txt, w) { if (txt) pts.push([txt, w]); }
+    if (t && !t.monthly) {
+      var s = t.score;
+      var hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
+      if (s != null) {
+        if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? '#d97706' : '#22c55e'; }
+        else if (s >= 55) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (s >= 40) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '技術分 ' + s + (t.grade ? ' / ' + t.grade : '');
+      }
+      if (t.dma50 != null) {
+        if (t.dma50 >= 20) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，升得急', 8);
+        else if (t.dma50 > 0) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，趨勢向好', 6);
+        else if (t.dma50 > -10) cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，趨勢偏弱', 7);
+        else cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，明顯弱勢', 9);
+      }
+      if (t.rsi != null) {
+        if (t.rsi >= 75) cand('RSI ' + Math.round(t.rsi) + ' 過熱', 8);
+        else if (t.rsi >= 55) cand('RSI ' + Math.round(t.rsi) + ' 偏強', 5);
+        else if (t.rsi < 40) cand('RSI ' + Math.round(t.rsi) + ' 偏弱', 6);
+      }
+      if (t.rr != null) {
+        if (t.rr >= 1.8) cand('風報比 1:' + (+t.rr).toFixed(1) + '，抵買', 7);
+        else if (t.rr < 1.2) cand('風報比唔夠，追入唔抵', 7);
+      }
+      if (t.from_hi != null && t.from_hi <= -15) cand('距高位 ' + pctTxt(t.from_hi, 1) + '，仲係調整緊', 6);
+      if (cr['1Y'] != null) cand('近 1 年回報 ' + pctTxt(cr['1Y'], 1), cr['1Y'] >= 15 ? 6 : cr['1Y'] < 0 ? 6 : 3);
+    } else if (t && t.monthly) {
+      var base = t.r12 != null ? t.r12 : (cr['1Y'] != null ? cr['1Y'] : null);
+      if (base != null) {
+        if (base >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
+        else if (base >= 8) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (base >= -5) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '近 1 年 ' + pctTxt(base, 1);
+      }
+      if (t.r12 != null) cand('近 1 年 ' + pctTxt(t.r12, 1) + (t.r12 >= 20 ? '，長線好勁' : t.r12 < 0 ? '，仲係跌勢' : ''), 8);
+      if (t.r6 != null) cand('近 6 個月 ' + pctTxt(t.r6, 1), Math.abs(t.r6) >= 10 ? 6 : 3);
+      if (t.r3 != null) cand('近 3 個月 ' + pctTxt(t.r3, 1), Math.abs(t.r3) >= 8 ? 6 : 3);
+      if (t.mchg != null && Math.abs(t.mchg) >= 5) cand('今個月 ' + pctTxt(t.mchg, 1), 4);
+      if (t.from_hi != null && t.from_hi <= -15) cand('距最接近高位 ' + pctTxt(t.from_hi, 1), 5);
+      if (t.vol != null && t.vol >= 25) cand('年波幅 ' + Math.round(t.vol) + '%，上落好大', 6);
+    } else {
+      /* 無技術數據：用累積回報 + 收費 */
+      var b1 = cr['1Y'], b3 = cr['3Y'];
+      if (b1 != null) {
+        if (b1 >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
+        else if (b1 >= 8) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (b1 >= -5) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '近 1 年 ' + pctTxt(b1, 1);
+      }
+      if (b1 != null) cand('近 1 年回報 ' + pctTxt(b1, 1), 8);
+      if (b3 != null) cand('近 3 年回報 ' + pctTxt(b3, 1), 5);
+    }
+    if (f && f.fer != null) {
+      if (f.fer >= 2) cand('開支比 ' + num(f.fer, 2) + '% 偏貴，長期蝕回報', 6);
+      else if (f.fer >= 1.5) cand('開支比 ' + num(f.fer, 2) + '%', 2);
+    }
+    if (f && f.risk_level != null && f.risk_level >= 6) cand('風險級別 ' + num(f.risk_level, 0) + '，波動大', 5);
+    if (!lbl || !pts.length) return '';
+    pts.sort(function (a, b) { return b[1] - a[1]; });
+    var h = '<div class="ai" style="border-left-color:' + col + '">';
+    h += '<div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>' +
+         '<span class="ai-v" style="color:' + col + '">' + esc(lbl) + '</span>' +
+         '<span class="ai-sc">' + esc(scTxt) + '</span></div>';
+    for (var i = 0; i < Math.min(3, pts.length); i++) h += '<div class="ai-b">· ' + esc(pts[i][0]) + '</div>';
+    h += '<div class="ai-d">AI 按技術指標／回報整理，僅供參考 · 不是投資建議</div></div>';
+    return h;
+  }
+
   /* ── 一張卡 ───────────────────────────────────────────────── */
   function card(f) {
     var t = techOf(f);
@@ -722,6 +799,7 @@ JS = r"""(function () {
         '</span></div>';
       h += macdBlock(t, 88);
       h += tdxBlock(t, 96);
+      h += aiPanel(t, f);
       h += dragonBlock(t, f, true);
       h += metrics(t, f);
       h += tgtBar(t, f);
@@ -739,6 +817,7 @@ JS = r"""(function () {
           ? '\u5b98\u65b9\u50c5\u516c\u4f48\u5e74\u5229\u7387 ' + num(f.interest_rate, 3) + '%\uff08\u4fdd\u8b49\u5229\u7387\u578b\u8ca8\u5e63\u57fa\u91d1\uff09'
           : '\u7a4d\u91d1\u5c40\u672a\u63d0\u4f9b\u6b64\u57fa\u91d1\u7684\u6bcf\u6708\u4f30\u503c') + '</div></div>';
     }
+    if (!t) h += aiPanel(t, f);
     h += '</div>';
     return h;
   }
@@ -776,6 +855,7 @@ JS = r"""(function () {
       html += '<div class="mfchart" style="border-radius:7px 7px 0 0">' + navPanel(t, f, 250) + '</div>';
       html += macdBlock(t, 100).replace('class="fvmw"', 'class="fvmw" style="border-radius:0 0 7px 7px;padding:5px 0 7px"');
       html += tdxBlock(t, 108).replace('class="fvmw tbmw"', 'class="fvmw tbmw" style="border-radius:7px;margin-top:6px"');
+      html += aiPanel(t, f);
       html += dragonBlock(t, f);
       html += metrics(t, f);
       html += tgtBar(t, f);
@@ -788,6 +868,7 @@ JS = r"""(function () {
       html += '<div class="mfchart mfno"><div class="mfno-t">' +
         (nm2 < 2 ? '\u6c92\u6709\u8db3\u5920 NAV \u6b77\u53f2' : '\u6c92\u6709 NAV \u6b77\u53f2\u8d70\u52e2') + '</div></div>';
       html += mpfDetail(f, t);
+      html += aiPanel(t, f);
     }
     document.getElementById('cbody').innerHTML = html;
     document.getElementById('chart-modal').classList.add('on');

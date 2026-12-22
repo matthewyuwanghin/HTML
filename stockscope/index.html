@@ -372,6 +372,17 @@ border-radius:1px;box-shadow:0 0 3px rgba(255,255,255,.7)}
 font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
 .vp-ft b{color:#cbd5e1;font-weight:700}
 .vp-sum{margin:6px 0 0;font-size:10px;color:#94a3b8;line-height:1.5}
+/* ===== AI 分析（圖表下便）===== */
+.ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);
+border:1px solid rgba(91,141,239,.18);border-left:3px solid #94a3b8;border-radius:9px;
+font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
+.ai-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.ai-t{font-size:11px;font-weight:800;color:var(--text);letter-spacing:.03em;white-space:nowrap}
+.ai-v{font-size:12.5px;font-weight:800;white-space:nowrap}
+.ai-sc{font-size:10px;font-weight:700;color:var(--faint);white-space:nowrap}
+.ai-b{padding:1px 0}
+.ai-d{margin-top:4px;font-size:9px;color:var(--faint)}
+
 /* ===== MPF 分頁 ===== */
 .tabs{display:inline-flex;gap:0;background:var(--card);border:1px solid var(--line);
 border-radius:9px;overflow:hidden;margin-left:4px}
@@ -459,6 +470,17 @@ cursor:pointer;max-width:170px}
     white-space:normal;line-height:1.35;padding-bottom:1px}
   #mpfbody .fvpx{margin-left:auto}
 }
+
+/* ===== AI 分析（圖表下便）===== */
+.ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);
+border:1px solid rgba(91,141,239,.18);border-left:3px solid #94a3b8;border-radius:9px;
+font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
+.ai-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.ai-t{font-size:11px;font-weight:800;color:var(--text);letter-spacing:.03em;white-space:nowrap}
+.ai-v{font-size:12.5px;font-weight:800;white-space:nowrap}
+.ai-sc{font-size:10px;font-weight:700;color:var(--faint);white-space:nowrap}
+.ai-b{padding:1px 0}
+.ai-d{margin-top:4px;font-size:9px;color:var(--faint)}
 </style>
 </head>
 <body>
@@ -1219,6 +1241,8 @@ function tdxPanel(o, H) {
       html = fullChart(r.ohlc, { w: avail });
     }
 
+    if (typeof window.usPanelHtml === 'function')
+      html += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     document.getElementById('cbody').innerHTML = html;
     var note = document.getElementById('cnote');
     if (note) {
@@ -1252,7 +1276,10 @@ function tdxPanel(o, H) {
 
     // 按可用寬度畫圖（最少 640，最多 1180）
     var avail = Math.max(640, Math.min(1180, (window.innerWidth || 1200) - 120));
-    document.getElementById('cbody').innerHTML = fullChart(r.ohlc, { w: avail });
+    var _ch = fullChart(r.ohlc, { w: avail });
+    if (typeof window.usPanelHtml === 'function')
+      _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
+    document.getElementById('cbody').innerHTML = _ch;
 
     var modal = document.getElementById('chart-modal');
     if (modal) {
@@ -1320,6 +1347,71 @@ if($('#theme'))$('#theme').onclick=()=>setTheme(
 const money=v=>v==null?'\u2014':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:0}):v.toFixed(2));
 const pct=v=>v==null?'\u2014':(v>=0?'+':'')+v.toFixed(2)+'%';
 const cls=v=>v==null?'':v>=0?'up':'dn';
+/* ===== AI 分析：值唔值得現價入手（規則模板，按現有指標即時生成）===== */
+function usVerdict(r){
+  var s=(r.score==null?null:+r.score);
+  var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);
+  var lbl='數據不足',col='#94a3b8';
+  if(s!=null){
+    if(s>=70){ if(hot){lbl='強勢但偏追高';col='#d97706';} else {lbl='值得入手';col='#22c55e';} }
+    else if(s>=55){lbl='可分批入手';col='#d97706';}
+    else if(s>=40){lbl='觀望為主';col='#ea580c';}
+    else {lbl='暫避';col='#dc2626';}
+  }
+  var cand=[];
+  function add(t,w){ if(t)cand.push([t,w]); }
+  if(r.ds!=null){
+    if(r.ds===0)add('今日破頂創新高',9);
+    else if(r.ds<=2)add('剛破頂 '+r.ds+' 日，新鮮度高',8);
+    else if(r.ds<=10)add(r.ds+' 日前破頂，趨勢仲新鮮',6);
+    else if(r.ds>=40)add('距上次破頂已 '+r.ds+' 日，趨勢轉弱',5);
+  }
+  if(r.d_ma50!=null){
+    if(r.d_ma50>=30)add('距 MA50 '+pct(r.d_ma50)+'，拉得太遠',8);
+    else if(r.d_ma50>=18)add('企喺 MA50 之上 '+pct(r.d_ma50)+'，趨勢強',7);
+    else if(r.d_ma50>0)add('企喺 MA50 之上 '+pct(r.d_ma50),5);
+    else if(r.d_ma50>-12)add('跌穿 MA50 '+pct(r.d_ma50)+'，趨勢偏弱',7);
+    else add('跌穿 MA50 '+pct(r.d_ma50)+'，明顯弱勢',9);
+  }
+  if(r.rsi!=null){
+    if(r.rsi>=75)add('RSI '+(+r.rsi).toFixed(0)+' 過熱，小心回調',8);
+    else if(r.rsi>=55)add('RSI '+(+r.rsi).toFixed(0)+' 偏強',5);
+    else if(r.rsi>=45)add('RSI '+(+r.rsi).toFixed(0)+' 中性',2);
+    else if(r.rsi>=30)add('RSI '+(+r.rsi).toFixed(0)+' 偏弱',6);
+    else add('RSI '+(+r.rsi).toFixed(0)+' 超賣，或者會有反彈',4);
+  }
+  if(r.rr!=null&&isFinite(r.rr)){
+    if(r.rr>=1.8)add('風報比 1:'+(+r.rr).toFixed(1)+'，抵追',7);
+    else if(r.rr>=1.2)add('風報比 1:'+(+r.rr).toFixed(1)+'，合理',4);
+    else add('風報比只有 1:'+(+r.rr).toFixed(1)+'，追入唔抵',7);
+  }
+  if(r.atr_pct!=null){
+    if(r.atr_pct>=6)add('日波幅 '+(+r.atr_pct).toFixed(1)+'% 好大，倉位要細',7);
+    else if(r.atr_pct>=3.5)add('日波幅 '+(+r.atr_pct).toFixed(1)+'%，波動偏大',4);
+    else if(r.atr_pct<=2)add('日波幅細，幾穩陣',3);
+  }
+  var y1=r.returns&&r.returns['1Y'];
+  if(y1!=null){
+    if(y1>=25)add('近 1 年升 '+pct(y1)+'，長線趨勢勁',6);
+    else if(y1<=-25)add('近 1 年跌 '+pct(y1)+'，長線仲係弱勢',7);
+  }
+  cand.sort(function(a,b){return b[1]-a[1];});
+  var pts=cand.slice(0,3).map(function(c){return c[0];});
+  return {lbl:lbl,col:col,pts:pts};
+}
+function usPanelHtml(r){
+  var v=usVerdict(r);
+  if(!v.pts.length)return '';
+  var h='<div class="ai" style="border-left-color:'+v.col+'">';
+  h+='<div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>'+
+     '<span class="ai-v" style="color:'+v.col+'">'+v.lbl+'</span>'+
+     '<span class="ai-sc">'+(r.score==null?'':('評分 '+(+r.score).toFixed(0)+(r.grade?' / '+r.grade:'')))+'</span></div>';
+  for(var i=0;i<v.pts.length;i++)h+='<div class="ai-b">· '+v.pts[i]+'</div>';
+  h+='<div class="ai-d">AI 按技術指標整理，僅供參考 · 不是投資建議</div></div>';
+  return h;
+}
+window.usPanelHtml=usPanelHtml;
+
 
 const SCACHE=new Map();
 function sparkSvg(ohlc, big, wide){
@@ -1741,6 +1833,8 @@ function drawCards(rows){
          '</div>'+
          tdxWrap(r);
     }
+    // AI 分析（圖表下便）
+    h+=usPanelHtml(r);
     // 大資金（龍頭之神）
     h+=dragonPanel(r, 64);
     // ===== 交易決策五指標 =====
@@ -1834,6 +1928,7 @@ function drawCards(rows){
       hd.onclick=ev=>{ ev.stopPropagation();
         hd.parentElement.classList.toggle('open'); };
     });
+    c.querySelectorAll('.ai').forEach(p=>{p.onclick=ev=>ev.stopPropagation();});
   });
 }
 
@@ -2638,6 +2733,83 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     return h + '</div>';
   }
 
+
+  /* ── AI 分析：值唔值得現價買入（按技術分／回報／波幅／收費即時生成）── */
+  function aiPanel(t, f) {
+    var pts = [], lbl = '', col = '#94a3b8', scTxt = '';
+    var cr = (f && f.cum_return) || {};
+    function cand(txt, w) { if (txt) pts.push([txt, w]); }
+    if (t && !t.monthly) {
+      var s = t.score;
+      var hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
+      if (s != null) {
+        if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? '#d97706' : '#22c55e'; }
+        else if (s >= 55) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (s >= 40) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '技術分 ' + s + (t.grade ? ' / ' + t.grade : '');
+      }
+      if (t.dma50 != null) {
+        if (t.dma50 >= 20) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，升得急', 8);
+        else if (t.dma50 > 0) cand('企喺 MA50 之上 ' + pctTxt(t.dma50, 1) + '，趨勢向好', 6);
+        else if (t.dma50 > -10) cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，趨勢偏弱', 7);
+        else cand('跌穿 MA50 ' + pctTxt(t.dma50, 1) + '，明顯弱勢', 9);
+      }
+      if (t.rsi != null) {
+        if (t.rsi >= 75) cand('RSI ' + Math.round(t.rsi) + ' 過熱', 8);
+        else if (t.rsi >= 55) cand('RSI ' + Math.round(t.rsi) + ' 偏強', 5);
+        else if (t.rsi < 40) cand('RSI ' + Math.round(t.rsi) + ' 偏弱', 6);
+      }
+      if (t.rr != null) {
+        if (t.rr >= 1.8) cand('風報比 1:' + (+t.rr).toFixed(1) + '，抵買', 7);
+        else if (t.rr < 1.2) cand('風報比唔夠，追入唔抵', 7);
+      }
+      if (t.from_hi != null && t.from_hi <= -15) cand('距高位 ' + pctTxt(t.from_hi, 1) + '，仲係調整緊', 6);
+      if (cr['1Y'] != null) cand('近 1 年回報 ' + pctTxt(cr['1Y'], 1), cr['1Y'] >= 15 ? 6 : cr['1Y'] < 0 ? 6 : 3);
+    } else if (t && t.monthly) {
+      var base = t.r12 != null ? t.r12 : (cr['1Y'] != null ? cr['1Y'] : null);
+      if (base != null) {
+        if (base >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
+        else if (base >= 8) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (base >= -5) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '近 1 年 ' + pctTxt(base, 1);
+      }
+      if (t.r12 != null) cand('近 1 年 ' + pctTxt(t.r12, 1) + (t.r12 >= 20 ? '，長線好勁' : t.r12 < 0 ? '，仲係跌勢' : ''), 8);
+      if (t.r6 != null) cand('近 6 個月 ' + pctTxt(t.r6, 1), Math.abs(t.r6) >= 10 ? 6 : 3);
+      if (t.r3 != null) cand('近 3 個月 ' + pctTxt(t.r3, 1), Math.abs(t.r3) >= 8 ? 6 : 3);
+      if (t.mchg != null && Math.abs(t.mchg) >= 5) cand('今個月 ' + pctTxt(t.mchg, 1), 4);
+      if (t.from_hi != null && t.from_hi <= -15) cand('距最接近高位 ' + pctTxt(t.from_hi, 1), 5);
+      if (t.vol != null && t.vol >= 25) cand('年波幅 ' + Math.round(t.vol) + '%，上落好大', 6);
+    } else {
+      /* 無技術數據：用累積回報 + 收費 */
+      var b1 = cr['1Y'], b3 = cr['3Y'];
+      if (b1 != null) {
+        if (b1 >= 20) { lbl = '值得現價買入'; col = '#22c55e'; }
+        else if (b1 >= 8) { lbl = '可分批買入'; col = '#d97706'; }
+        else if (b1 >= -5) { lbl = '先觀望'; col = '#ea580c'; }
+        else { lbl = '暫避'; col = '#dc2626'; }
+        scTxt = '近 1 年 ' + pctTxt(b1, 1);
+      }
+      if (b1 != null) cand('近 1 年回報 ' + pctTxt(b1, 1), 8);
+      if (b3 != null) cand('近 3 年回報 ' + pctTxt(b3, 1), 5);
+    }
+    if (f && f.fer != null) {
+      if (f.fer >= 2) cand('開支比 ' + num(f.fer, 2) + '% 偏貴，長期蝕回報', 6);
+      else if (f.fer >= 1.5) cand('開支比 ' + num(f.fer, 2) + '%', 2);
+    }
+    if (f && f.risk_level != null && f.risk_level >= 6) cand('風險級別 ' + num(f.risk_level, 0) + '，波動大', 5);
+    if (!lbl || !pts.length) return '';
+    pts.sort(function (a, b) { return b[1] - a[1]; });
+    var h = '<div class="ai" style="border-left-color:' + col + '">';
+    h += '<div class="ai-hd"><span class="ai-t">🤖 AI 分析</span>' +
+         '<span class="ai-v" style="color:' + col + '">' + esc(lbl) + '</span>' +
+         '<span class="ai-sc">' + esc(scTxt) + '</span></div>';
+    for (var i = 0; i < Math.min(3, pts.length); i++) h += '<div class="ai-b">· ' + esc(pts[i][0]) + '</div>';
+    h += '<div class="ai-d">AI 按技術指標／回報整理，僅供參考 · 不是投資建議</div></div>';
+    return h;
+  }
+
   /* ── 一張卡 ───────────────────────────────────────────────── */
   function card(f) {
     var t = techOf(f);
@@ -2672,6 +2844,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
         '</span></div>';
       h += macdBlock(t, 88);
       h += tdxBlock(t, 96);
+      h += aiPanel(t, f);
       h += dragonBlock(t, f, true);
       h += metrics(t, f);
       h += tgtBar(t, f);
@@ -2689,6 +2862,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
           ? '\u5b98\u65b9\u50c5\u516c\u4f48\u5e74\u5229\u7387 ' + num(f.interest_rate, 3) + '%\uff08\u4fdd\u8b49\u5229\u7387\u578b\u8ca8\u5e63\u57fa\u91d1\uff09'
           : '\u7a4d\u91d1\u5c40\u672a\u63d0\u4f9b\u6b64\u57fa\u91d1\u7684\u6bcf\u6708\u4f30\u503c') + '</div></div>';
     }
+    if (!t) h += aiPanel(t, f);
     h += '</div>';
     return h;
   }
@@ -2726,6 +2900,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       html += '<div class="mfchart" style="border-radius:7px 7px 0 0">' + navPanel(t, f, 250) + '</div>';
       html += macdBlock(t, 100).replace('class="fvmw"', 'class="fvmw" style="border-radius:0 0 7px 7px;padding:5px 0 7px"');
       html += tdxBlock(t, 108).replace('class="fvmw tbmw"', 'class="fvmw tbmw" style="border-radius:7px;margin-top:6px"');
+      html += aiPanel(t, f);
       html += dragonBlock(t, f);
       html += metrics(t, f);
       html += tgtBar(t, f);
@@ -2738,6 +2913,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       html += '<div class="mfchart mfno"><div class="mfno-t">' +
         (nm2 < 2 ? '\u6c92\u6709\u8db3\u5920 NAV \u6b77\u53f2' : '\u6c92\u6709 NAV \u6b77\u53f2\u8d70\u52e2') + '</div></div>';
       html += mpfDetail(f, t);
+      html += aiPanel(t, f);
     }
     document.getElementById('cbody').innerHTML = html;
     document.getElementById('chart-modal').classList.add('on');
