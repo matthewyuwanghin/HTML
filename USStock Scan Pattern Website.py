@@ -2339,6 +2339,7 @@ if __name__ == '__main__':
     'AME',
     'AMPX',
     'AMZN',
+    'ANT',
     'APD',
     'APH',
     'APLD',
