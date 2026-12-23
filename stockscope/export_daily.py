@@ -326,6 +326,8 @@ def _clean_row(r: dict) -> dict:
         "market_cap": r.get("market_cap"),
         "sector": r.get("sector"),
         "rank": r.get("rank"),
+        "bars": r.get("bars"),
+        "new_listing": r.get("new_listing"),
     }
 
 
