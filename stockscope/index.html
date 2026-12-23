@@ -171,6 +171,8 @@ padding:11px 12px 9px;overflow:hidden;transition:border-color .13s,transform .13
 box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(91,141,239,.3)}
 .fvhd{display:flex;align-items:center;gap:8px;margin:0 0 7px;flex-wrap:wrap}
 .fvtk{font-size:17px;font-weight:800;letter-spacing:-.4px}
+.fvnew{font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:99px;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.4);white-space:nowrap;letter-spacing:0}
+.fvnew.tbl{font-size:9px;margin-left:4px;vertical-align:1px}
 .fvnm{font-size:11px;color:var(--faint);flex:1;min-width:0;overflow:hidden;
 text-overflow:ellipsis;white-space:nowrap}
 .fvpcx{font-size:10px;font-weight:800;padding:2px 7px;border-radius:4px;
@@ -1901,6 +1903,9 @@ function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--ambe
 function gcls(g){return (g==='A'||g==='B'||g==='C'||g==='D'||g==='F')?g:'q'}
 function filtered(){
   let o=DATA.rows||[];
+  // 有打搜尋字 → 喺全部 437 隻入面搵，唔受「10+ 形態」等 chip 限制
+  // （唔然新上市股票例如 ANT 只有兩三個形態，會搵唔到）
+  if(!Q){
   if(FILTER==='stock')o=o.filter(r=>r.type==='stock');
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
   else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
@@ -1909,6 +1914,7 @@ function filtered(){
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
+  }
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
   const arr=[...o].sort((a,b)=>{
@@ -2186,6 +2192,7 @@ function drawCards(rows){
       '<span class="fvtk">'+tk+'</span>'+
       (r.cash_like?'':'<span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span>')+
       (r.cash_like?'':'<span class="fvpcx">'+pc+' 形態</span>')+
+      (r.new_listing?'<span class="fvnew" title="上市得 '+(r.bars||'?')+' 個交易日，MA200／52 週形態未齊">\u65b0\u4e0a\u5e02</span>':'')+
       '<span class="fvnm">'+(r.name||'')+'</span>'+
       '<span class="fvpx">'+money(r.price)+'</span>'+
       '<span class="fvch '+cls(r.change_pct)+'">'+pct(r.change_pct)+'</span>'+
@@ -2351,7 +2358,9 @@ function draw(){
     const w=r.weighted_resonance;
     const wd=w!=null&&Math.abs(w-Math.round(rs/8*100))>=3;
     h+='<tr data-t="'+(r.ticker||'')+'"><td><div class="tk">'+(r.ticker||'')+'</div>'+
-      '<div class="nm">'+(r.name||'')+'</div></td>'+
+      '<div class="nm">'+(r.name||'')+
+        (r.new_listing?'<span class="fvnew tbl" title="上市得 '+(r.bars||'?')+' 個交易日，MA200／52 週形態未齊">\u65b0\u4e0a\u5e02</span>':'')+'</div></td>'+
+
       '<td>'+money(r.price)+'</td>'+
       '<td class="'+cls(r.change_pct)+'">'+pct(r.change_pct)+'</td>'+
       '<td class="ch-col"><div class="chwrap" data-chart="'+(r.ticker||'')+'" title="撳一下睇完整 K 線圖">'+

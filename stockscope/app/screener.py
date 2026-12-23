@@ -243,6 +243,9 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
         "resonance_level": _res["level"],
         "pattern_dup": _res["dup"],
         "error": None,
+        # 上市歷史長度：唔夠 200 個交易日 → MA200／52 週形態唔齊，UI 要標「新上市」
+        "bars": int(len(df)),
+        "new_listing": bool(len(df) < 200),
     }
 
 
@@ -331,7 +334,8 @@ def screen(tickers: list[str] | None = None, force: bool = False,
         rows, errors = [], []
         for t in tl:
             df = hist.get(t)
-            if df is None or len(df) < 30:
+            # 新上市（例：ANT 2026-11-19 IPO）只得十幾個交易日，唔應該當「冇數據」
+            if df is None or len(df) < 10:
                 errors.append({"ticker": t, "error": "no price data (delisted or unsupported)"})
                 continue
             info = cached_info.get(t)
