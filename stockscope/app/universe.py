@@ -1,7 +1,8 @@
-"""Default universe: 436 tickers (stocks, leveraged ETFs and one crypto pair)."""
+"""Default universe: 437 tickers (stocks, leveraged ETFs and one crypto pair)."""
 
 DEFAULT_UNIVERSE: list[str] = [
     "HOOD",    "META",    "PLTR",    "TQQQ",    "SQQQ",    "MSFT",    "CSCO",    "RCL",
+    "ANT",
     "ACWI",    "USO",    "CRWD",    "LULU",    "GBTC",    "CCL",    "RKLB",    "SOFI",
     "MSTR",    "UPST",    "AMZN",    "SNAP",    "ZM",    "DDOG",    "HD",    "NVDA",
     "TSLA",    "T",    "GRAB",    "RVLV",    "NET",    "SDOW",    "BTC-USD",    "BBAI",
