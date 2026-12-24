@@ -124,18 +124,16 @@ jobs:
               sys.exit(1)
           print('✅ 資料正常')
           "
-          echo "--- Finviz 圖 ---"
+          echo "--- 走勢圖（本地 SVG，冇圖檔）---"
           python3 -c "
-          import json, os, glob
+          import json, glob
           files = glob.glob('stockscope/data/charts/*.webp')
-          mb = sum(os.path.getsize(f) for f in files) / 1048576
-          print(f'圖檔: {len(files)} 個 .webp  {mb:.1f} MB')
           m = json.load(open('stockscope/data/charts/index.json'))
-          print(f\"manifest: {m['count']} 張，缺 {len(m.get('miss') or [])} 張\")
-          if len(files) > 50:
-              print('✅ Finviz 圖正常')
+          print(f\"manifest: source={m.get('source')} asof={m.get('asof')} 圖檔={len(files)} 個\")
+          if files:
+              print('::warning::仲有舊 .webp 圖檔未清（應該由 export_daily 清走）')
           else:
-              print('::warning::Finviz 圖偏少')
+              print('✅ 走勢圖改用前端 SVG（同數據同一日）')
           "
 
       - name: 6️⃣ 抓 MPF 基金數據（宏利 / 永明 / BCT 3 間，全部每日 NAV）
@@ -186,7 +184,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # 加埋 charts/*.webp（獨立檔案，git 可 delta 壓縮，每日只 +0.43 MB）
+          # 走勢圖已改前端 SVG → 唔再 commit 任何圖檔
           git add stockscope/data stockscope/index.html \
                   stockscope/macd_panel.js stockscope/chart_render.js \
                   stockscope/tdx_panel.js \

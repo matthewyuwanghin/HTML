@@ -1357,7 +1357,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
     '評分／形態＝以 '+(DATA.price_date||DATA.date)+' 收市數據計（盤中唔重算）'+
-    '<br>走勢圖＝本地用日線數據畫（跟評分基準同一日）'+
+    '<br>走勢圖＝本地用同一份日線數據畫（K 線＋SMA＋形態線：三角／楔形／通道／雙底頂Ｏ頭肩／水平支持阻力），跟評分基準同一日'+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="../stockscope/index.html">→ 返美股版 StockScope</a>'+
     '<br><a href="../index.html">← 返網站主頁</a>';
