@@ -905,8 +905,6 @@ function filtered(){
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   // 值得入手：評分 ≥70、唔係指數、未過熱（RSI<75、距 MA50 <25%、ATR% <6）
   else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
-  else if(FILTER==='fresh')o=o.filter(r=>r.ds!=null&&r.ds<=5&&(r.liq==='great'||r.liq==='ok'));
-  else if(FILTER==='safe')o=o.filter(r=>(r.flags||[]).length===0&&(r.liq==='great'||r.liq==='ok'));
   if(Q){const q=Q.normalize('NFKC').toLowerCase();o=o.filter(r=>{
     const code=(r.ticker||'').split('.')[0].toUpperCase();
     const hay=((r.ticker||'')+' '+(r.name||'')+' '+(ALIAS[code]||[]).join(' ')).normalize('NFKC').toLowerCase();
@@ -1570,6 +1568,8 @@ function draw(){
       draw();};
   });
 }
+/* 舊版存過 fresh/safe 等已刪嘅篩選 → 自動回落 10+ 形態，唔會出現「冇 chip 亮住」 */
+if(!document.querySelector('.chip[data-f="'+FILTER+'"]')) FILTER='10p';
 document.querySelectorAll('.chip[data-f]').forEach(b=>{
   b.classList.toggle('on', b.dataset.f===FILTER);
   b.onclick=()=>{document.querySelectorAll('.chip[data-f]').forEach(x=>x.classList.remove('on'));
@@ -1898,8 +1898,6 @@ def build():
         '      <button class="chip" data-f="etf">ETF</button>\n'
         '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
-        '      <button class="chip" data-f="fresh" title="5 個交易日內創過 60 日新高">\u2605 \u65b0\u9bae\u7a81\u7834</button>\n'
-        '      <button class="chip" data-f="safe">\u2713 \u5187\u8b66\u544a</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
