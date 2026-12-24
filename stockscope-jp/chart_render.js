@@ -823,6 +823,38 @@
     document.body.style.overflow = 'hidden';
   }
 
+  /* ===== 圖表範圍（大圖放大）：1M / 3M / 6M / 全部 ===== */
+  var MRANGE = [{ b: 22, t: '1M' }, { b: 63, t: '3M' }, { b: 126, t: '6M' }, { b: 0, t: '\u5168\u90e8' }];
+  function mBars() {
+    var v = parseInt(localStorage.getItem('ss_mbars') || '', 10);
+    return isFinite(v) ? v : 63;
+  }
+  function mSetBars(b) {
+    localStorage.setItem('ss_mbars', String(b));
+    var tk = (document.getElementById('ctk') || {}).textContent;
+    if (tk) openChart(tk);
+  }
+  function sliceOhlc(o, bars) {
+    if (!o || !o.c || !bars || bars >= o.c.length) return o;
+    var cut = o.c.length - bars, out = {};
+    Object.keys(o).forEach(function (k) {
+      var a = o[k];
+      out[k] = (a && a.length) ? a.slice(cut) : a;
+    });
+    return out;
+  }
+  function rangeBar() {
+    var cur = mBars();
+    var h = '<div class="mrange"><span class="lb">\u7bc4\u570d</span>';
+    MRANGE.forEach(function (o) {
+      var on = (o.b === cur);
+      h += '<button class="' + (on ? 'on' : '') + '" onclick="mSetBars(' + o.b + ')">' + o.t + '</button>';
+    });
+    return h + '<span class="hint">\u8d8a\u77ed\u7bc4\u570d\u3001K \u7dda\u8d8a\u7c97</span></div>';
+  }
+
+  window.mSetBars = mSetBars;
+
   function openChart(ticker) {
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
@@ -846,7 +878,8 @@
 
     // 按可用寬度畫圖（手機用返螢幕闊度，最多 1180）
     var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 68));
-    var _ch = fullChart(r.ohlcLive || r.ohlc, { w: avail, row: r });
+    var _bars = mBars(), _o = sliceOhlc(r.ohlcLive || r.ohlc, _bars);
+    var _ch = rangeBar() + fullChart(_o, { w: avail, row: r });
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     // 極端價位（合股／暴跌）→ 圖用對數刻度，喺圖上面用 HTML 講清楚（唔會壓住 K 線）

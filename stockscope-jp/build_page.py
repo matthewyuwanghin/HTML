@@ -194,6 +194,12 @@ opacity:.6;transition:.13s;background:var(--card);border-radius:3px;padding:0 1p
 .chbtn:hover .chbtn-ic{opacity:1}
 .chbtn:hover{outline:1px solid rgba(91,141,239,.5);outline-offset:2px}
 /* ===== 圖表彈窗（modal）===== */
+.mrange{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;color:var(--faint)}
+.mrange .lb{font-weight:800;letter-spacing:.04em}
+.mrange button{background:none;border:1px solid var(--line);border-radius:99px;color:var(--faint);
+  font:inherit;font-size:11px;font-weight:700;padding:2px 9px;cursor:pointer}
+.mrange button.on{background:rgba(91,141,239,.18);border-color:rgba(91,141,239,.45);color:#3b82f6}
+.mrange .hint{opacity:.6;margin-left:auto}
 .chart-modal{position:fixed;inset:0;z-index:200;display:none;
 align-items:center;justify-content:center;padding:20px;
 background:rgba(4,7,13,.82);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}

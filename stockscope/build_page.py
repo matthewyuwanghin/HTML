@@ -340,6 +340,12 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
   padding:3px 9px;cursor:pointer}
 .patlvl button.on{background:rgba(91,141,239,.18);color:#3b82f6}
 .patlvl button+button{border-left:1px solid var(--line)}
+.mrange{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;color:var(--faint)}
+.mrange .lb{font-weight:800;letter-spacing:.04em}
+.mrange button{background:none;border:1px solid var(--line);border-radius:99px;color:var(--faint);
+  font:inherit;font-size:11px;font-weight:700;padding:2px 9px;cursor:pointer}
+.mrange button.on{background:rgba(91,141,239,.18);border-color:rgba(91,141,239,.45);color:#3b82f6}
+.mrange .hint{opacity:.6;margin-left:auto}
 .fvsvg{background:#fff;border-radius:6px 6px 0 0;padding:2px 4px 0;overflow:hidden;
   aspect-ratio:466/219;display:flex;align-items:center;justify-content:center}
 .fvsvg-hint{font-size:10px;color:#94a3b8;letter-spacing:.05em}
@@ -961,7 +967,7 @@ function fvVol(v){
      · 黃籤  即時價（Finviz 一樣），另加一條黃色虛線
      · 左邊  成交量刻度；底 月份刻度
    ============================================================== */
-function finvizSvg(ohlc,row,wide){
+function finvizSvg(ohlc,row,wide,bars){
   if(!ohlc||!ohlc.c||ohlc.c.length<3) return '<span class="sp-empty">—</span>';
   const WF=!!wide;
   const W=WF?1400:932, H=WF?467:438;
@@ -978,8 +984,11 @@ function finvizSvg(ohlc,row,wide){
   const q=fvQ(tk);
   const liveP=q&&isFinite(q.p)?q.p:null;
 
-  /* 最近 90 根（Finviz 日常圖約 5 個月） */
-  let from=Math.max(0,nAll-90);
+  /* 最近 N 根（預設 90 ≈ 5 個月；大圖可揀 1M/3M/6M/全部） */
+  /* 卡片：預設 90 根（≈5 個月，Finviz 感）；用戶喺大圖揀過範圍就一齊跟 */
+  const _GV=parseInt((function(){try{return localStorage.getItem('ss_mbars')||''}catch(e){return ''}})()||'',10);
+  const NB=bars>0?Math.min(bars,260):(isFinite(_GV)&&_GV>0?Math.min(_GV,260):90);
+  let from=Math.max(0,nAll-NB);
   for(let j=nAll-1;j>from;j--){
     const a=C[j-1],b=C[j];
     if(a>0&&b>0&&(b/a>3||a/b>3)){ if(nAll-j>=15) from=j; break; }
@@ -999,7 +1008,7 @@ function finvizSvg(ohlc,row,wide){
   const y=v=>PY0+((hi-v)/span)*(PY1-PY0);
   const step=(PX1-PX0)/n;
   const X=i=>PX0+step*(i+0.5);
-  const bw=Math.max(1.4,Math.min(8,step*0.62));
+  const bw=Math.max(1.4,Math.min(9,step*0.68));
   let g='';
 
   /* ---- 橫格線＋右邊價位軸（整數級距）---- */
