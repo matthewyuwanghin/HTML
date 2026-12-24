@@ -14,6 +14,21 @@ on:
     # （app/data.py 會掉走未收市嗰支日K，所以早跑只會見到上一個交易日）
     # 刻意避開整點（:00）—— GitHub 整點負載高，容易漏跑
     - cron: '17 22 * * *'
+  # 俾 update-all.yml（一鍵更新兩個站）呼叫
+  workflow_call:
+    inputs:
+      limit:
+        type: string
+        required: false
+        default: ''
+      skip_backtest:
+        type: boolean
+        required: false
+        default: false
+      skip_charts:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       limit:
@@ -59,25 +74,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r stockscope/requirements.txt
 
-      - name: 3️⃣b 避開美股開市時段抓圖
-        run: |
-          # Finviz 張圖係即時嘅：喺美股盤前／開市／收市後早段跑，圖上會多一支未完成
-          # 嘅「今日」蠟燭（盤前 04:00 已經有成交），但數據照舊係上一個收市日
-          # → 頁面就會「圖係今日、數字係昨日」。2026-12-24 就係咁樣出過一次。
-          #
-          # 所以用「紐約時間」判斷，而唔用 UTC：
-          #   平日 04:00–16:05（含盤前 04:00-09:30、正常時段、收市後 5 分鐘）→ 跳過抓圖
-          #   其餘時間（收市後至下一個盤前）→ 照抓，圖一定係「已收市」嗰支
-          NYDOW=$(TZ=America/New_York date +%u)
-          NYHM=$(TZ=America/New_York date +%H%M)
-          if [ "$NYDOW" -le 5 ] && [ "$NYHM" -gt 0355 ] && [ "$NYHM" -lt 1605 ]; then
-            echo "SKIP_CHARTS=true" >> $GITHUB_ENV
-            echo "⏸ 紐約 $NYHM：盤前／開市中 → 今次跳過 Finviz 抓圖，保留上一個收市日嘅圖"
-          else
-            echo "SKIP_CHARTS=false" >> $GITHUB_ENV
-            echo "✅ 紐約 $NYHM：已收市 → 照抓新圖（會係上一個完整交易日）"
-          fi
-
       - name: 4️⃣ 掃描 + 導出
         env:
           STOCK_CACHE: /tmp/stock-cache
@@ -86,13 +82,13 @@ jobs:
           EXPORT_DIR: stockscope/data
         run: |
           ARGS=""
-          if [ -n "${{ github.event.inputs.limit }}" ]; then
-            ARGS="--limit ${{ github.event.inputs.limit }}"
+          if [ -n "${{ inputs.limit }}" ]; then
+            ARGS="--limit ${{ inputs.limit }}"
           fi
-          if [ "${{ github.event.inputs.skip_backtest }}" = "true" ]; then
+          if [ "${{ inputs.skip_backtest }}" = "true" ]; then
             ARGS="$ARGS --no-backtest"
           fi
-          if [ "${{ github.event.inputs.skip_charts }}" = "true" ] || [ "${SKIP_CHARTS:-false}" = "true" ]; then
+          if [ "${{ inputs.skip_charts }}" = "true" ]; then
             ARGS="$ARGS --no-charts"
           fi
 

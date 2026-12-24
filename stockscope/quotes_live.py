@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""最新報價（輕量）—— 只抓「最後成交價」，唔跑回測、唔抓圖、唔重寫網頁。
+
+設計原因
+--------
+每晚一次嘅完整 export（`export_daily.py`）要跑回測 + 抓 400+ 張 Finviz 圖，
+用 4 分鐘、寫 10 MB 頁面。要「價格貼近即時」冇理由每次都做咁重。
+
+所以另開一條輕量線：
+    quotes_live.py  →  data/live.json（幾十 KB）
+前端每 60 秒 fetch 一次 live.json，直接改價位／漲跌／時間標籤，
+唔使重建頁面，repo 亦唔會因為每 10 分鐘一個 10 MB HTML 而爆。
+
+用法
+----
+    python3 stockscope/quotes_live.py                      # 美股（預設）
+    python3 stockscope/quotes_live.py --market jp \
+        --data stockscope-jp/data --tz Asia/Tokyo \
+        --sessions 09:00-15:30 --prev-sessions 08:00-16:00
+
+輸出格式（live.json）
+--------------------
+{
+  "generated": "2026-12-26 01:12 HKT",
+  "market": "us",
+  "session": "regular",          # pre / regular / lunch / post / closed
+  "asof": "2026-12-24",          # 最後完整交易日（嚟自 latest.json）
+  "source": "intraday",          # intraday / daily / cache
+  "count": 437,
+  "quotes": {
+    "MA": {"p": 682.4, "pc": 673.37, "c": 1.34, "t": "2026-12-24T10:57:00-05:00"}
+  }
+}
+`p` 最後價、`pc` 前收市（對比基準）、`c` 漲跌 %、`t` 成交時間（ISO，當地時區）。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HKT = timezone(timedelta(hours=8))
+
+# 各市場交易時段（當地時間，分鐘表示）
+MARKETS = {
+    "us": {
+        "tz": "America/New_York",
+        "pre": (240, 570),        # 04:00–09:30
+        "regular": (570, 960),    # 09:30–16:00
+        "post": (960, 1200),      # 16:00–20:00
+        "label": "美東",
+    },
+    "jp": {
+        "tz": "Asia/Tokyo",
+        "pre": (480, 540),        # 08:00–09:00
+        "regular": (540, 930),    # 09:00–15:30（中間 11:30–12:30 休市，照當 regular）
+        "post": (930, 1000),
+        "label": "日本",
+    },
+}
+
+
+def hkt_now() -> str:
+    return datetime.now(HKT).strftime("%Y-%m-%d %H:%M HKT")
+
+
+def session_state(market: str) -> str:
+    """回傳 pre / regular / lunch / post / closed（按當地時間）。"""
+    cfg = MARKETS[market]
+    now = datetime.now(ZoneInfo(cfg["tz"]))
+    if now.weekday() >= 5:
+        return "closed"
+    mins = now.hour * 60 + now.minute
+    if market == "jp" and 690 <= mins < 750:      # 11:30–12:30 東京午休
+        return "lunch"
+    p0, p1 = cfg["pre"]
+    r0, r1 = cfg["regular"]
+    q0, q1 = cfg["post"]
+    if p0 <= mins < p1:
+        return "pre"
+    if r0 <= mins < r1:
+        return "regular"
+    if q0 <= mins < q1:
+        return "post"
+    return "closed"
+
+
+def _load_tickers(data_dir: Path) -> tuple[list[str], dict[str, float], str | None]:
+    """由 latest.json 攞 ticker 清單、前收市價、asof。"""
+    p = data_dir / "latest.json"
+    if not p.exists():
+        raise SystemExit(f"搵唔到 {p}")
+    d = json.loads(p.read_text(encoding="utf-8"))
+    rows = d.get("rows") or []
+    tickers, prev = [], {}
+    for r in rows:
+        t = r.get("ticker")
+        if not t or r.get("cash_like"):
+            continue
+        tickers.append(t)
+        if r.get("price"):
+            prev[t] = float(r["price"])
+    return tickers, prev, d.get("asof") or d.get("price_date") or d.get("date")
+
+
+def _chunks(seq: list[str], n: int):
+    for i in range(0, len(seq), n):
+        yield seq[i:i + n]
+
+
+def _fetch_intraday(tickers: list[str], chunk: int = 50) -> dict[str, tuple[float, str]]:
+    """最後一分鐘價（含盤前盤後）。回傳 {ticker: (price, iso_time)}。"""
+    import yfinance as yf
+
+    out: dict[str, tuple[float, str]] = {}
+    for part in _chunks(tickers, chunk):
+        try:
+            df = yf.download(
+                part, period="1d", interval="1m", group_by="ticker",
+                prepost=True, progress=False, threads=True, auto_adjust=False,
+            )
+        except Exception as e:  # noqa: BLE001
+            print(f"  ⚠️ 1m 批次失敗（{len(part)} 隻）：{e}", flush=True)
+            continue
+        if df is None or len(df) == 0:
+            continue
+        for t in part:
+            try:
+                sub = df[t] if getattr(df.columns, "nlevels", 1) > 1 else df
+                s = sub["Close"].dropna()
+                if not len(s):
+                    continue
+                ts = s.index[-1]
+                out[t] = (round(float(s.iloc[-1]), 6), ts.isoformat())
+            except Exception:  # noqa: BLE001
+                continue
+    return out
+
+
+def _fetch_daily(tickers: list[str], chunk: int = 80) -> dict[str, tuple[float, str]]:
+    """1m 冇數據（例如休市／被限流）時嘅後備：最近 5 日收市價。"""
+    import yfinance as yf
+
+    out: dict[str, tuple[float, str]] = {}
+    for part in _chunks(tickers, chunk):
+        try:
+            df = yf.download(
+                part, period="5d", interval="1d", group_by="ticker",
+                progress=False, threads=True, auto_adjust=False,
+            )
+        except Exception as e:  # noqa: BLE001
+            print(f"  ⚠️ 1d 批次失敗（{len(part)} 隻）：{e}", flush=True)
+            continue
+        if df is None or len(df) == 0:
+            continue
+        for t in part:
+            try:
+                sub = df[t] if getattr(df.columns, "nlevels", 1) > 1 else df
+                s = sub["Close"].dropna()
+                if not len(s):
+                    continue
+                out[t] = (round(float(s.iloc[-1]), 6), s.index[-1].isoformat())
+            except Exception:  # noqa: BLE001
+                continue
+    return out
+
+
+def build(market: str, data_dir: Path, out: Path) -> dict:
+    tickers, prev, asof = _load_tickers(data_dir)
+    state = session_state(market)
+    print(f"[live] {market} · session={state} · {len(tickers)} 隻 · asof={asof}", flush=True)
+
+    t0 = time.time()
+    src = "intraday"
+    raw = _fetch_intraday(tickers)
+    if len(raw) < len(tickers) * 0.6:          # 太大量失敗 → 用日線後備補
+        print(f"  ⚠️ 1m 只攞到 {len(raw)}/{len(tickers)}，用日線補 …", flush=True)
+        fallback = _fetch_daily([t for t in tickers if t not in raw])
+        if fallback:
+            raw.update(fallback)
+            src = "intraday+daily" if len(raw) > len(fallback) else "daily"
+    print(f"[live] 攞到 {len(raw)}/{len(tickers)} 隻，用咗 {time.time() - t0:.0f}s", flush=True)
+
+    quotes: dict[str, dict] = {}
+    for t, (price, ts) in raw.items():
+        pc = prev.get(t)
+        chg = round((price / pc - 1) * 100, 3) if pc else None
+        quotes[t] = {"p": price, "pc": pc, "c": chg, "t": ts}
+
+    payload = {
+        "generated": hkt_now(),
+        "market": market,
+        "session": state,
+        "asof": asof,
+        "source": src,
+        "count": len(quotes),
+        "quotes": quotes,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                   encoding="utf-8")
+    tmp.replace(out)
+    print(f"[live] 寫入 {out} ({out.stat().st_size / 1024:.0f} KB)", flush=True)
+    return payload
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--market", choices=["us", "jp"], default="us")
+    ap.add_argument("--data", default=None, help="data 目錄（預設 stockscope/data）")
+    ap.add_argument("--out", default=None, help="輸出路徑（預設 <data>/live.json）")
+    ap.add_argument("--min-interval", type=int, default=0,
+                    help="如果 live.json 新過 N 秒就唔重跑（避免連續手動觸發）")
+    args = ap.parse_args()
+
+    here = Path(__file__).resolve().parent
+    data_dir = Path(args.data) if args.data else (here / "data")
+    out = Path(args.out) if args.out else (data_dir / "live.json")
+
+    if args.min_interval and out.exists():
+        age = time.time() - out.stat().st_mtime
+        if age < args.min_interval:
+            print(f"[live] live.json 只係 {age:.0f}s 前寫，跳過（--min-interval）")
+            return 0
+
+    try:
+        build(args.market, data_dir, out)
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"❌ 失敗：{e}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

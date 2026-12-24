@@ -43,6 +43,20 @@
     return v >= 78 ? 'var(--green)' : v >= 68 ? 'var(--cyan)' : v >= 55 ? 'var(--amber)' : 'var(--red)';
   }
   function T(f) { return f && f.tech ? f.tech : null; }
+  /* MPF 冇即時價：每隻基金一日只公布一次 NAV（有時 T+1 先出）
+     → 卡片標「● NAV MM-DD」，超過 7 日未更新就轉紅提醒 */
+  function navAge(d) {
+    if (!d) return null;
+    var t = new Date(String(d).slice(0, 10) + 'T00:00:00Z').getTime();
+    if (isNaN(t)) return null;
+    var a = Math.floor((Date.now() - t) / 86400000);
+    return a < 0 ? 0 : a;
+  }
+  function navCls(a) { return a == null ? 'nd-na' : a <= 3 ? 'nd-ok' : a <= 7 ? 'nd-warn' : 'nd-stale'; }
+  function navTxt(d, a) {
+    if (!d) return 'NAV \u2014';
+    return '\u25cf NAV ' + String(d).slice(5) + (a == null || a <= 7 ? '' : ' \u26a0 ' + a + '\u65e5');
+  }
 
   /* ── 受託人調色板（動態：11 間都要有自己嘅色）──────────────── */
   var PROV_COLORS = [
@@ -964,6 +978,7 @@
 
     var code = String(f.code || '') || (String(f.provider || '').slice(0, 4) + ' · ' + String(f.scheme || '').slice(0, 6));
     var pc = provColor(f.provider);
+    var _na = navAge(f.as_of);
     var h = '<div class="fvcard' + lvl + (t ? '' : ' mf-plain') + '" data-i="' + f._i + '" data-code="' + esc(code) + '"><div class="fvhd">' +
       '<span class="fvtk' + (code.length > 8 ? ' mf-long' : '') + '">' + esc(code) + '</span>' +
       (t && t.grade ? '<span class="g g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' : '') +
@@ -974,6 +989,7 @@
         (f.unit_class && f.unit_class !== '--' ? '<span class="mf-unit">' + esc(f.unit_class) + '</span>' : '') +
       '</span>' +
       '<span class="fvpx">' + (f.interest_rate ? num(f.interest_rate, 3) + '%' : navFmt(f.nav)) + '</span>' +
+      '<span class="fvliv ' + navCls(_na) + '" title="NAV \u622a\u81f3 ' + esc(f.as_of || '\u2014') + (_na == null ? '' : ' \u00b7 ' + _na + ' \u65e5\u524d') + '">' + navTxt(f.as_of, _na) + '</span>' +
       (f.change_pct == null ? '' : '<span class="fvch ' + (f.change_pct > 0 ? 'up' : f.change_pct < 0 ? 'dn' : '') + '">' + pctTxt(f.change_pct, 2) + '</span>') +
       (t && t.cash_like ? '<span class="fvsc" style="color:var(--faint)">現金類</span>'
         : t && !t.monthly ? '<span class="fvsc" style="color:' + sc(t.score) + '">' + t.score + '</span>'
@@ -1079,12 +1095,9 @@
     add('\u958b\u652f\u6bd4\u7387', f.fer == null ? '\u2014' : num(f.fer, 3) + '%');
     add('\u57fa\u91d1\u898f\u6a21', f.size_mhkd == null ? '\u2014' : num(f.size_mhkd, 0) + 'M');
     add('\u6700\u65b0 NAV', f.nav == null ? '\u2014' : navFmt(f.nav));
-    var _stale = '';
-    if (f.as_of) {
-      var _age = Math.floor((Date.now() - new Date(f.as_of + 'T00:00:00Z').getTime()) / 86400000);
-      if (_age > 30) _stale = ' \uff08' + _age + ' \u65e5\u524d\uff0c\u53ef\u80fd\u505c\u5831\uff09';
-    }
-    add('\u65bc', esc(f.as_of || '\u2014') + _stale);
+    var _na = navAge(f.as_of), _stale = '';
+    if (_na != null && _na > 7) _stale = ' \uff08' + _na + ' \u65e5\u524d\u672a\u66f4\u65b0\uff09';
+    add('NAV \u622a\u81f3', esc(f.as_of || '\u2014') + (_na == null ? '' : ' \u00b7 ' + _na + ' \u65e5\u524d') + _stale);
     add('3M', pct(cv['3M'], 2)); add('YTD', pct(cv.YTD, 2));
     add('1Y', pct(cv['1Y'], 2)); add('3Y', pct(cv['3Y'], 2));
     add('5Y', pct(cv['5Y'], 2)); add('10Y', pct(cv['10Y'], 2));
@@ -1214,13 +1227,16 @@
     var avg = scored.length ? scored.reduce(function (s, x) { return s + (x.tech.score || 0); }, 0) / scored.length : 0;
     var top = scored.slice().sort(function (a, b) { return (b.tech.score || 0) - (a.tech.score || 0); })[0];
     var withNav = f.filter(function (x) { return x.nav != null && x.nav > 0; }).length;
+    var same = dates.filter(function (d) { return d === latest; }).length;
+    var stale = f.filter(function (x) { var a = navAge(x.as_of); return a != null && a > 7; }).length;
     host.innerHTML =
       '<div class="stat"><div class="stat-k">\u57fa\u91d1\u7e3d\u6578</div><div class="stat-v">' + f.length +
         '</div><div class="stat-s">' + provs.length + ' \u9593\u53d7\u8a17\u4eba \u00b7 ' + (MD.schemes ? MD.schemes.length : 0) + ' \u500b\u8a08\u5283</div></div>' +
       '<div class="stat"><div class="stat-k">\u6709 NAV</div><div class="stat-v">' + withNav +
         '<small>/' + f.length + '</small></div><div class="stat-s">3 \u9593\u53d7\u8a17\u4eba\u6bcf\u65e5</div></div>' +
-      '<div class="stat"><div class="stat-k">\u6700\u65b0\u4f30\u503c\u65e5</div><div class="stat-v" ' +
-        'style="font-size:15px">' + esc(latest) + '</div><div class="stat-s">3 \u9593\u6bcf\u65e5 NAV</div></div>' +
+      '<div class="stat"><div class="stat-k">\u6700\u65b0 NAV \u65e5</div><div class="stat-v" ' +
+        'style="font-size:15px">' + esc(latest) + '</div><div class="stat-s">' + same + '/' + f.length +
+        ' \u96bb\u540c\u6b65' + (stale ? ' \u00b7 ' + stale + ' \u96bb >7\u65e5' : '') + '</div></div>' +
       '<div class="stat"><div class="stat-k">A / B \u7d1a</div><div class="stat-v" style="color:var(--green)">' + ab +
         '<small>/' + scored.length + '</small></div><div class="stat-s">趨勢評分 68+</div></div>' +
       '<div class="stat"><div class="stat-k">\u6700\u9ad8\u5206</div><div class="stat-v" style="font-size:15px;color:var(--cyan)">' +

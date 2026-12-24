@@ -386,8 +386,18 @@ def _build_charts(rows: list[dict], workers: int = 12) -> dict:
         print(f"      ⚠️ 抓唔到：{', '.join(miss[:12])}"
               f"{' …' if len(miss) > 12 else ''}", flush=True)
 
+    # 係咪喺美股「盤前／開市／收市後早段」抓圖？Finviz 會畫一支未完成嘅今日蠟燭
+    try:
+        from zoneinfo import ZoneInfo
+        from datetime import datetime as _dt
+        _ny = _dt.now(ZoneInfo("America/New_York"))
+        _m = _ny.hour * 60 + _ny.minute
+        _live = _ny.weekday() < 5 and 240 <= _m < 965
+    except Exception:  # noqa: BLE001
+        _live = False
     return {
         "generated": hkt_now(),
+        "live": bool(_live),
         "fmt": "webp",
         "lossless": True,
         "size": [466, 219],

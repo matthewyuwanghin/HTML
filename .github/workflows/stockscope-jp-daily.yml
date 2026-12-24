@@ -8,6 +8,8 @@ on:
     # 刻意唔喺整點，避開 GitHub Actions scheduled-job congestion。
     - cron: '37 7 * * *'
   workflow_dispatch:
+  # 俾 update-all.yml（一鍵更新兩個站）呼叫
+  workflow_call:
 
 permissions:
   contents: write

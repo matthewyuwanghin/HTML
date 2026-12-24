@@ -104,6 +104,11 @@ background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:grid;place-items:cent
 .spacer{flex:1}
 .pill{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;
 background:rgba(34,197,94,.13);color:#4ade80;border:1px solid rgba(34,197,94,.25)}
+.pill.mkt{display:none}
+.pill.mkt.on{display:inline-block}
+.pill.mkt.live{color:#f59e0b;border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.12)}
+.pill.mkt.ok{color:#22c55e;border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.12)}
+.pill.mkt.grey{color:var(--faint);border-color:var(--line);background:transparent}
 .icon-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);
 background:var(--card);color:var(--muted);cursor:pointer;display:grid;place-items:center}
 h1{margin:0 0 4px;font-size:23px;font-weight:800;letter-spacing:-.5px}
@@ -245,6 +250,7 @@ background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(236,72,153,.26));
 color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvpx{font-size:15px;font-weight:800}
 .fvch{font-size:12.5px;font-weight:700}
+.fvliv{font-size:9.5px;font-weight:800;color:#16a34a;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);border-radius:99px;padding:0 5px;white-space:nowrap;letter-spacing:0}
 .fvsc{font-size:14px;font-weight:800}
 .fvimg{width:100%;height:auto;display:block;border-radius:6px 6px 0 0;background:#fff}
 .fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
@@ -1349,10 +1355,72 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   $('#foot').innerHTML='StockScope JP v'+DATA.version+' · 資料時間 '+DATA.generated+
     (DATA.price_date?('<br>收市價日期：'+DATA.price_date):'')+
     (DATA.intraday?('<br>'+DATA.intraday):'')+
+    '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
+    '評分／形態＝以 '+(DATA.price_date||DATA.date)+' 收市數據計（盤中唔重算）'+
+    '<br>走勢圖＝本地用日線數據畫（跟評分基準同一日）'+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="../stockscope/index.html">→ 返美股版 StockScope</a>'+
     '<br><a href="../index.html">← 返網站主頁</a>';
 })();
+
+/* ===== 即時報價：每 60 秒 fetch data/live.json，直接改價位（唔重建頁面）===== */
+(function liveLoop(){
+  if(typeof fetch!=='function') return;   // 舊瀏覽器／jsdom 冇 fetch 就靜靜咁唔做
+  var LIVE={d:null, ok:false};
+  var TZ = 'Asia/Tokyo';
+  function fmtHm(iso){
+    try{
+      var d=new Date(iso);
+      return new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(d);
+    }catch(e){ return ''; }
+  }
+  function ageMin(){ return LIVE.d ? (Date.now()-LIVE.d.__t)/60000 : 1e9; }
+  function paintPill(){
+    var el=document.getElementById('mktpill'); if(!el||!LIVE.d) return;
+    var j=LIVE.d, mins=ageMin();
+    var when = mins<1 ? '啱啱' : (mins<90 ? Math.round(mins)+' 分鐘前' : '>90 分鐘（可能停更）');
+    var ses = j.session==='regular'?'交易中': j.session==='pre'?'盤前':
+              j.session==='lunch'?'午休': j.session==='post'?'收市後':'休市';
+    el.textContent='🟢 '+ses+' · 報價 '+when+' · '+(j.count||0)+' 隻';
+    el.className='pill mkt on '+(mins>30?'grey':'ok');
+    el.title='報價檔：'+j.generated+'（來源 '+j.source+'，每 10 分鐘由 GitHub Actions 更新）';
+  }
+  function apply(){
+    var j=LIVE.d; if(!j||!j.quotes) return;
+    var n=0;
+    document.querySelectorAll('.fvcard').forEach(function(c){
+      var tk=c.getAttribute('data-chart'); var q=j.quotes[tk]; if(!q) return;
+      var px=c.querySelector('.fvpx'), ch=c.querySelector('.fvch');
+      if(px) px.textContent=money(q.p);
+      if(ch){ ch.textContent=pct(q.c); ch.className='fvch '+cls(q.c); }
+      var hd=c.querySelector('.fvhd'), b=hd&&hd.querySelector('.fvliv');
+      if(hd){
+        if(!b){ b=document.createElement('span'); b.className='fvliv'; hd.appendChild(b); }
+        var hm=fmtHm(q.t);
+        b.textContent='● '+hm; b.title='即時價 '+money(q.p)+'（'+(q.t||'')+'）';
+      }
+      n++;
+    });
+    document.querySelectorAll('#body tbody tr[data-t]').forEach(function(tr){
+      var tk=tr.getAttribute('data-t'); var q=j.quotes[tk]; if(!q) return;
+      var tds=tr.children; if(tds.length<3) return;
+      tds[1].textContent=money(q.p);
+      tds[2].textContent=pct(q.c); tds[2].className=cls(q.c);
+      n++;
+    });
+    if(n){ LIVE.ok=true; paintPill(); }
+  }
+  function pull(){
+    fetch('data/live.json?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if(!j||!j.quotes) return; j.__t=Date.now(); LIVE.d=j; apply(); })
+      .catch(function(){});
+  }
+  var body=document.getElementById('body');
+  if(body) new MutationObserver(function(){ if(LIVE.d) apply(); }).observe(body,{childList:true});
+  pull(); setInterval(pull, 60000);
+})();
+
 """
 
 
@@ -1400,7 +1468,9 @@ def build():
         'stroke-width="2.6" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7"/>'
         '<circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>'
         'StockScope JP</div>\n'
-        f'  <span class="pill">● {html.escape(d["price_date"] + " 收市" if d.get("price_date") else d["date"])}</span>\n'
+        f'  <span class="pill" title="形態／評分用呢個交易日嘅收市數據計；價位見右邊即時報價">'
+        f'● 評分基準 {html.escape(d["price_date"] + " 收市" if d.get("price_date") else d["date"])}</span>\n'
+        '  <span class="pill mkt" id="mktpill"></span>\n'
         '  <div class="spacer"></div>\n'
         '  <button class="icon-btn" id="theme" title="切換主題">'
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
