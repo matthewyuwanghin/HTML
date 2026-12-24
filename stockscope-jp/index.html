@@ -2162,14 +2162,20 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       return new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(d);
     }catch(e){ return ''; }
   }
-  function ageMin(){ return LIVE.d ? (Date.now()-LIVE.d.__t)/60000 : 1e9; }
+  function ageMin(){
+    var j=LIVE.d; if(!j) return 1e9;
+    // 用檔案自己嘅生成時間（epoch）；冇 ts 就用 fetch 時間做後備（舊檔）
+    var t0 = j.ts ? j.ts*1000 : j.__t;
+    return (Date.now()-t0)/60000;
+  }
   function paintPill(){
     var el=document.getElementById('mktpill'); if(!el||!LIVE.d) return;
     var j=LIVE.d, mins=ageMin();
     var when = mins<1 ? '啱啱' : (mins<90 ? Math.round(mins)+' 分鐘前' : '>90 分鐘（可能停更）');
     var ses = j.session==='regular'?'交易中': j.session==='pre'?'盤前':
               j.session==='lunch'?'午休': j.session==='post'?'收市後':'休市';
-    el.textContent='🟢 '+ses+' · 報價 '+when+' · '+(j.count||0)+' 隻';
+    var dot = mins > 30 ? '🟡' : '🟢';
+    el.textContent=dot+' '+ses+' · 報價 '+when+' · '+(j.count||0)+' 隻';
     el.className='pill mkt on '+(mins>30?'grey':'ok');
     el.title='報價檔：'+j.generated+'（來源 '+j.source+'，每 10 分鐘由 GitHub Actions 更新）';
   }
