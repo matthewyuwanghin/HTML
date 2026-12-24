@@ -227,10 +227,24 @@ def main() -> int:
     out = Path(args.out) if args.out else (data_dir / "live.json")
 
     if args.min_interval and out.exists():
-        age = time.time() - out.stat().st_mtime
-        if age < args.min_interval:
-            print(f"[live] live.json 只係 {age:.0f}s 前寫，跳過（--min-interval）")
-            return 0
+        # ⚠️ 唔可以用檔案 mtime：GitHub Actions 每次 checkout 都會將 mtime 變成「剛剛」，
+        #    咁就會永遠 skip，報價永遠唔會更新。要用檔案內容入面嘅 ts。
+        prev_ts = None
+        try:
+            prev = json.loads(out.read_text(encoding="utf-8"))
+            prev_ts = prev.get("ts")
+            if not isinstance(prev_ts, (int, float)):
+                prev_ts = None
+        except Exception:  # noqa: BLE001
+            prev_ts = None
+        if prev_ts is not None:
+            age = time.time() - prev_ts
+            if age < args.min_interval:
+                print(f"[live] live.json 內容只係 {age:.0f}s 前（ts），跳過（--min-interval）")
+                return 0
+            print(f"[live] 上次報價 {age / 60:.0f} 分鐘前，照跑")
+        else:
+            print("[live] 舊檔冇 ts → 照跑")
 
     try:
         build(args.market, data_dir, out)
