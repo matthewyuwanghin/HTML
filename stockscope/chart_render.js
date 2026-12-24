@@ -51,6 +51,130 @@
        opts.w : 總闊度（預設 1000）
        opts.h : 主圖高度（預設 300）
      -------------------------------------------------------------- */
+  /* ==============================================================
+     指標條（Finviz 主圖下面嘅補充格）：MACD(12,26,9) + 大資金
+     --------------------------------------------------------------
+     大圖用：上面係 Finviz 版面日線圖，下面補兩條指標，資訊唔會少。
+     ============================================================== */
+  function indicatorStrip(ohlc, opts) {
+    opts = opts || {};
+    if (!ohlc || !ohlc.c || ohlc.c.length < 5) return '';
+    var W = Math.max(320, opts.w || 932);
+    var n = ohlc.c.length, C = ohlc.c, Hi = ohlc.h || C, Lo = ohlc.l || C;
+    var MACD = ohlc.m || [], SIG = ohlc.sg || [], HIST = ohlc.mh || [];
+    var ML = 8, MR = 58, MW = W - ML - MR;
+    var H1 = 82, GAP = 22, H2 = 74, H = H1 + GAP + H2 + 4;
+    var bw = MW / n;
+    var X = function (i) { return ML + bw * (i + 0.5); };
+    var cw = Math.max(1, bw * 0.62);
+    var d0 = 4, d1 = d0 + H1, g0 = d1 + GAP, g1 = g0 + H2;
+    var i, g = '';
+
+    /* MACD 範圍 */
+    var dLo = Infinity, dHi = -Infinity;
+    for (i = 0; i < n; i++) {
+      [MACD[i], SIG[i], HIST[i]].forEach(function (v) {
+        if (v == null) return;
+        if (v < dLo) dLo = v;
+        if (v > dHi) dHi = v;
+      });
+    }
+    if (!isFinite(dLo)) { dLo = -1; dHi = 1; }
+    var pd = (dHi - dLo) * 0.12 || 1; dLo -= pd; dHi += pd;
+    var DY = function (v) { return d0 + (dHi - v) / (dHi - dLo) * H1; };
+    var zy = DY(0);
+
+    /* MACD 格線 + 右軸 */
+    ticks(dLo, dHi, 3).forEach(function (v) {
+      var yy = DY(v);
+      var isZ = Math.abs(v) < 1e-9;
+      g += '<line x1="' + ML + '" y1="' + yy.toFixed(1) + '" x2="' + (W - MR) + '" y2="' + yy.toFixed(1) +
+           '" stroke="' + (isZ ? 'rgba(148,163,184,.45)' : C_GRID) + '" stroke-width="1"' +
+           (isZ ? ' stroke-dasharray="3 3"' : '') + '/>';
+      g += '<text x="' + (W - MR + 6) + '" y="' + (yy + 3.5).toFixed(1) + '" fill="' + C_AXIS +
+           '" font-size="11" font-family="ui-monospace,Menlo,monospace">' + nf(v, 1) + '</text>';
+    });
+    /* MACD 柱 */
+    for (i = 0; i < n; i++) {
+      var hv = HIST[i];
+      if (hv == null) continue;
+      var hy = DY(hv), tp = Math.min(hy, zy), hh = Math.max(0.7, Math.abs(hy - zy));
+      g += '<rect x="' + (X(i) - cw / 2).toFixed(1) + '" y="' + tp.toFixed(1) + '" width="' + cw.toFixed(1) +
+           '" height="' + hh.toFixed(1) + '" fill="' + (hv >= 0 ? C_UP : C_DN) + '" opacity=".55"/>';
+    }
+    function sline(arr, col, w) {
+      var seg = [], out = '';
+      for (var k = 0; k < n; k++) {
+        var v = arr[k];
+        if (v == null || !isFinite(v)) {
+          if (seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" fill="none" stroke="' + col +
+            '" stroke-width="' + w + '" stroke-linejoin="round"/>';
+          seg = []; continue;
+        }
+        seg.push(X(k).toFixed(1) + ',' + DY(v).toFixed(1));
+      }
+      if (seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" fill="none" stroke="' + col +
+        '" stroke-width="' + w + '" stroke-linejoin="round"/>';
+      return out;
+    }
+    g += sline(MACD, C_MACD, 2) + sline(SIG, C_SIG, 2);
+    g += '<text x="' + (ML + 2) + '" y="' + (d0 + 11) + '" fill="' + C_AXIS +
+         '" font-size="11" font-weight="600" font-family="ui-monospace,Menlo,monospace">MACD (12,26,9)</text>';
+
+    /* 大資金（龍頭之神） */
+    var rsv = [], dv1 = [], dv2 = [], dma = [], kk;
+    for (i = 0; i < n; i++) {
+      var gll = Infinity, ghh = -Infinity;
+      for (kk = Math.max(0, i - 29); kk <= i; kk++) {
+        if (Lo[kk] < gll) gll = Lo[kk];
+        if (Hi[kk] > ghh) ghh = Hi[kk];
+      }
+      var gsp = (ghh - gll) || 1e-9;
+      rsv.push((C[i] - gll) / gsp * 100);
+    }
+    for (i = 0; i < n; i++) {
+      if (i < 2) { dv1.push(null); continue; }
+      dv1.push((rsv[i] * C[i] + rsv[i - 1] * C[i - 1] + rsv[i - 2] * C[i - 2]) / 3);
+    }
+    for (i = 0; i < n; i++) dv2.push(dv1[i] != null && dv1[i] > 10 ? dv1[i] / 2 : 0);
+    for (i = 0; i < n; i++) {
+      if (i < 4) { dma.push(null); continue; }
+      dma.push((dv2[i] + dv2[i - 1] + dv2[i - 2] + dv2[i - 3] + dv2[i - 4]) / 5);
+    }
+    var gMax = 0;
+    for (i = 0; i < n; i++) {
+      if (dv2[i] > gMax) gMax = dv2[i];
+      if (dma[i] != null && dma[i] > gMax) gMax = dma[i];
+    }
+    if (!(gMax > 0)) gMax = 1;
+    var GY = function (v) { return g1 - (v / gMax) * H2; };
+    g += '<line x1="' + ML + '" y1="' + g1 + '" x2="' + (W - MR) + '" y2="' + g1 +
+         '" stroke="' + C_GRID + '" stroke-width="1"/>';
+    for (i = 0; i < n; i++) {
+      if (!(dv2[i] > 0)) continue;
+      var gy = GY(dv2[i]);
+      g += '<rect x="' + (X(i) - cw / 2).toFixed(1) + '" y="' + gy.toFixed(1) + '" width="' + cw.toFixed(1) +
+           '" height="' + (g1 - gy).toFixed(1) + '" fill="' + C_DN + '" opacity=".62"/>';
+    }
+    var segd = [], o2 = '';
+    for (i = 0; i < n; i++) {
+      if (dma[i] == null) {
+        if (segd.length > 1) o2 += '<polyline points="' + segd.join(' ') + '" fill="none" stroke="' + C_MA50 +
+          '" stroke-width="2" stroke-linejoin="round"/>';
+        segd = []; continue;
+      }
+      segd.push(X(i).toFixed(1) + ',' + GY(dma[i]).toFixed(1));
+    }
+    if (segd.length > 1) o2 += '<polyline points="' + segd.join(' ') + '" fill="none" stroke="' + C_MA50 +
+      '" stroke-width="2" stroke-linejoin="round"/>';
+    g += o2;
+    g += '<text x="' + (ML + 2) + '" y="' + (g0 + 12) + '" fill="' + C_AXIS +
+         '" font-size="11" font-weight="600" font-family="ui-monospace,Menlo,monospace">\u5927\u8cc7\u91d1\uff08\u9f8d\u982d\u4e4b\u795e\uff09</text>';
+
+    return '<svg class="ind-strip" viewBox="0 0 ' + W + ' ' + H + '" width="100%" ' +
+      'preserveAspectRatio="xMidYMid meet" style="display:block;height:auto">' + g + '</svg>';
+  }
+
   function fullChart(ohlc, opts) {
     if (!ohlc || !ohlc.c || ohlc.c.length < 5)
       return '<div class="chart-empty">冇足夠歷史數據</div>';
@@ -470,7 +594,9 @@
       return Math.max(top + 2, Math.min(bot - 2, yv));
     }
     var s = '';
+    var labelsOnly = !!opts.labelsOnly;   /* 只畫文字（畫喺最上層，唔會被現價標籤蓋住） */
     function line(x1, y1, x2, y2, col, w, dash, op) {
+      if (labelsOnly) return;
       if (y1 == null || y2 == null) return;
       s += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) +
            '" y2="' + y2.toFixed(1) + '" stroke="' + col + '" stroke-width="' + w + '"' +
@@ -479,11 +605,19 @@
     }
     function text(x, y, str, col, anchor) {
       if (!showLabel || y == null) return;
+
       // 白色外框（halo）令文字唔會同軸上價位數字疊住睇唔清
+      var _an = anchor || 'start';
+      // 白底小標籤（好似 TradingView 價位籤），細圖都睇得清，唔會同均線糊埋一齊
+      var _tw = String(str).length * fs * 0.62 + 8;
+      var _bx = _an === 'end' ? (x - 4 - _tw) : (x - 4);
+      s += '<rect x="' + _bx.toFixed(1) + '" y="' + (y - 3 - fs * 0.86).toFixed(1) +
+           '" width="' + _tw.toFixed(1) + '" height="' + (fs * 1.22).toFixed(1) +
+           '" rx="3" fill="#fff" opacity=".82"/>';
       s += '<text x="' + (x - 4).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" fill="' + col +
-           '" stroke="#fff" stroke-width="2.6" paint-order="stroke" font-size="' + fs +
+           '" stroke="#fff" stroke-width="2.2" paint-order="stroke" font-size="' + fs +
            '" font-weight="700" font-family="ui-monospace,Menlo,monospace" text-anchor="' +
-           (anchor || 'start') + '">' + str + '</text>';
+           _an + '">' + str + '</text>';
     }
 
     /* ---- 樞紐（fractal） ---- */
@@ -625,6 +759,16 @@
       '<span style="font-size:13px;color:' + col + ';font-weight:700">' + r.score.toFixed(0) + ' 分</span>';
   }
 
+  /* 大圖：Finviz 版面日線圖（比例 932:438＝2.128:1，同 Finviz 官方圖一樣）
+     ＋ 下面補 MACD／大資金指標條。冇 finvizSvg 就用返舊 fullChart。 */
+  function mainChart(r, avail) {
+    if (typeof window.finvizSvg === 'function') {
+      var s1 = window.finvizSvg(r.ohlc, r);
+      return s1 + indicatorStrip(r.ohlc, { w: avail });
+    }
+    return fullChart(r.ohlc, { w: avail, row: r });
+  }
+
   function openFinviz(ticker) {
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
@@ -643,7 +787,7 @@
 
     /* 走勢圖一律本地 SVG（同 latest.json 同一支 K 線，唔再用 Finviz 圖） */
     var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 60));
-    var html = fullChart(r.ohlc, { w: avail, row: r });
+    var html = mainChart(r, avail);
     var _tags = (typeof patTags === 'function' ? patTags(r) : []);
     if (_tags.length) {
       html += '<div class="fvpat" style="margin:6px 2px 0;font-size:11px;color:#94a3b8">' +
@@ -686,7 +830,7 @@
 
     // 按可用寬度畫圖（手機用返螢幕闊度，最多 1180）
     var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 68));
-    var _ch = fullChart(r.ohlc, { w: avail, row: r });
+    var _ch = mainChart(r, avail);
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     // 極端價位（合股／暴跌）→ 圖用對數刻度，喺圖上面用 HTML 講清楚（唔會壓住 K 線）
@@ -756,5 +900,6 @@
   window.fullChart = fullChart;
   window.openChart = openChart;
   window.openFinviz = openFinviz;
+  window.indicatorStrip = indicatorStrip;
   window.closeChart = closeChart;
 })();

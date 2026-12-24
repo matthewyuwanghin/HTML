@@ -1367,7 +1367,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
 (function liveLoop(){
   if(typeof fetch!=='function') return;   // 舊瀏覽器／jsdom 冇 fetch 就靜靜咁唔做
   var LIVE={d:null, ok:false};
-  var TZ = 'Asia/Tokyo';
+  var TZ = 'Asia/Hong_Kong';   // 用戶要求：時間章一律用香港時間
   function fmtHm(iso){
     try{
       var d=new Date(iso);
@@ -1403,7 +1403,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       if(hd){
         if(!b){ b=document.createElement('span'); b.className='fvliv'; hd.appendChild(b); }
         var hm=fmtHm(q.t);
-        b.textContent='● '+hm; b.title='即時價 '+money(q.p)+'（'+(q.t||'')+'）';
+        b.textContent='● '+hm+' HKT'; b.title='香港時間 '+hm+' · 即時價 '+money(q.p)+'（原始時間戳 '+(q.t||'')+'）';
       }
       n++;
     });
