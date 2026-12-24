@@ -77,14 +77,16 @@ cursor:pointer;max-width:170px}
   .mpfd-cal i{font-size:9.5px;padding:1.5px 5px}
 }
 
-/* 手機版：美股 card 會隱藏 .fvnm，但 MPF 代號（R65-XSLTHC-B）唔睇名唔知係邊隻基金
-   → MPF 保留名稱，放去第二行 */
+/* 手機版：基金名稱（R65-XSLTHC-B 唔睇名唔知係邊隻）→ 自己一行、可以換行睇全名 */
 @media(max-width:560px){
   #mpfbody .fvhd{flex-wrap:wrap;row-gap:3px}
-  #mpfbody .fvnm{display:block;order:9;flex:1 1 100%;min-width:0;font-size:11px;
-    white-space:normal;line-height:1.35;padding-bottom:1px}
+  #mpfbody .fvnm{display:block;order:9;flex:1 1 100%;min-width:0;font-size:12px;
+    font-weight:600;color:var(--muted);white-space:normal;line-height:1.4;padding-bottom:1px}
   #mpfbody .fvpx{margin-left:auto}
 }
+/* 桌面：基金名長，容許兩行（唔好一刀切截斷） */
+#mpfbody .fvnm{white-space:normal;line-height:1.35;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* ===== AI 分析（圖表下便）===== */
 .ai{margin:9px 0 0;padding:8px 11px;background:rgba(91,141,239,.05);

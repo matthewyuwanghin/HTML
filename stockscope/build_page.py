@@ -224,7 +224,7 @@ color:var(--accent,#5b8def);background:rgba(91,141,239,.08);white-space:nowrap;
 text-align:left;border-bottom:1px solid var(--line)}
 .ann-none td{text-align:left;color:var(--faint);font-size:12px;padding:9px 12px}
 .tk{font-weight:800;font-size:12.5px}
-.nm{font-size:10px;color:var(--faint);max-width:190px;overflow:hidden;
+.nm{font-size:11.5px;color:var(--muted);font-weight:600;max-width:230px;overflow:hidden;
 text-overflow:ellipsis;white-space:nowrap}
 .up{color:var(--green)}.dn{color:var(--red)}
 .g{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:6px;
@@ -283,7 +283,7 @@ animation:cmPop .18s cubic-bezier(.2,.9,.3,1.2)}
 .chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
 border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
 .chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
-.chart-nm{font-size:11px;color:var(--faint);margin-top:1px}
+.chart-nm{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:2px}
 .chart-meta{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .chart-note{padding:8px 16px 13px;font-size:10px;color:var(--faint)}
 .chart-hint{display:flex;align-items:center;gap:7px;margin:0 13px 10px;padding:8px 11px;
@@ -322,8 +322,8 @@ box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(91,141,239,.3)}
 .fvtk{font-size:17px;font-weight:800;letter-spacing:-.4px}
 .fvnew{font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:99px;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.4);white-space:nowrap;letter-spacing:0}
 .fvnew.tbl{font-size:9px;margin-left:4px;vertical-align:1px}
-.fvnm{font-size:11px;color:var(--faint);flex:1;min-width:0;overflow:hidden;
-text-overflow:ellipsis;white-space:nowrap}
+.fvnm{font-size:12.5px;color:var(--muted);font-weight:600;letter-spacing:.01em;
+flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fvpcx{font-size:10px;font-weight:800;padding:2px 7px;border-radius:4px;
 background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(236,72,153,.26));
 color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
@@ -433,7 +433,7 @@ font-variant-numeric:tabular-nums}
   .chart-hd{padding:10px 12px;flex:none;position:sticky;top:0;z-index:2;
     background:var(--card2);border-radius:0}
   .chart-tk{font-size:16px}
-  .chart-nm{font-size:10px}
+  .chart-nm{font-size:12px}
   .chart-meta{gap:6px}
   #cbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px}
   #cbody img{width:100%;height:auto;border-radius:6px 6px 0 0}
@@ -448,7 +448,7 @@ font-variant-numeric:tabular-nums}
   /* 標題列：ticker + 形態 badge 一行，價格推到第二行 */
   .fvhd{gap:6px;margin:0 0 6px}
   .fvtk{font-size:16px}
-  .fvnm{display:none}                     /* 公司名太長，手機唔顯示 */
+  .fvnm{display:block;order:9;flex:1 1 100%;font-size:11.5px;margin-top:1px}
   .fvpx{font-size:15px;margin-left:auto}
   .fvch{font-size:11.5px}
   .fvsc{font-size:13px}
@@ -1279,12 +1279,8 @@ function filtered(){
   if(!Q){
   if(FILTER==='stock')o=o.filter(r=>r.type==='stock');
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
-  else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
-  else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
-  else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
-  else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
   }
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
@@ -1599,7 +1595,7 @@ function drawCards(rows){
       (r.cash_like?'':'<span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span>')+
       (r.cash_like?'':'<span class="fvpcx">'+pc+' 形態</span>')+
       (r.new_listing?'<span class="fvnew" title="上市得 '+(r.bars||'?')+' 個交易日，MA200／52 週形態未齊">\u65b0\u4e0a\u5e02</span>':'')+
-      '<span class="fvnm">'+(r.name||'')+'</span>'+
+      '<span class="fvnm" title="'+(r.name||'')+'">'+(r.name||'')+'</span>'+
       '<span class="fvpx">'+money(r.price)+'</span>'+
       '<span class="fvch '+cls(r.change_pct)+'">'+pct(r.change_pct)+'</span>'+
       (r.score==null?'<span class="fvsc" style="color:var(--faint)">'+(r.cash_like?'現金類':'—')+'</span>'
@@ -1754,7 +1750,7 @@ function draw(){
     const w=r.weighted_resonance;
     const wd=w!=null&&Math.abs(w-Math.round(rs/8*100))>=3;
     h+='<tr data-t="'+(r.ticker||'')+'"><td><div class="tk">'+(r.ticker||'')+'</div>'+
-      '<div class="nm">'+(r.name||'')+
+      '<div class="nm" title="'+(r.name||'')+'">'+(r.name||'')+
         (r.new_listing?'<span class="fvnew tbl" title="上市得 '+(r.bars||'?')+' 個交易日，MA200／52 週形態未齊">\u65b0\u4e0a\u5e02</span>':'')+'</div></td>'+
 
       '<td>'+money(r.price)+'</td>'+
@@ -2175,11 +2171,7 @@ def build():
         '      <button class="chip" data-f="all">\u5168\u90e8</button>\n'
         '      <button class="chip" data-f="stock">股票</button>\n'
         '      <button class="chip" data-f="etf">ETF</button>\n'
-        '      <button class="chip" data-f="80">80 分以上</button>\n'
-        '      <button class="chip" data-f="65">65 分以上</button>\n'
-        '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
-        '      <button class="chip" data-f="tradeable">\u2705 \u8cb7\u5f97\u5230</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'

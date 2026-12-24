@@ -983,7 +983,9 @@
       '<span class="fvtk' + (code.length > 8 ? ' mf-long' : '') + '">' + esc(code) + '</span>' +
       (t && t.grade ? '<span class="g g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' : '') +
       (t && t.cash_like ? '' : '<span class="fvpcx">' + (t && !t.monthly ? (t.sigs || []).length + ' 訊號' : '月線') + '</span>') +
-      '<span class="fvnm"><span class="mf-prov" style="background:' + pc[0] + ';color:' + pc[1] +
+      '<span class="fvnm" title="' + esc(String(f.name || '')) +
+        (f.scheme ? ' · ' + esc(String(f.scheme)) : '') + '">' +
+        '<span class="mf-prov" style="background:' + pc[0] + ';color:' + pc[1] +
         ';border:1px solid ' + pc[2] + '">' + esc(provShort(f.provider)) + '</span>' +
         esc(shortName(f)) +
         (f.unit_class && f.unit_class !== '--' ? '<span class="mf-unit">' + esc(f.unit_class) + '</span>' : '') +
