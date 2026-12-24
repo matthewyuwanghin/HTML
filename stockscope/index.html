@@ -27,6 +27,11 @@ background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:grid;place-items:cent
 .spacer{flex:1}
 .pill{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;
 background:rgba(34,197,94,.13);color:#4ade80;border:1px solid rgba(34,197,94,.25)}
+.pill.mkt{display:none}
+.pill.mkt.on{display:inline-block}
+.pill.mkt.live{color:#f59e0b;border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.12)}
+.pill.mkt.ok{color:#22c55e;border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.12)}
+.pill.mkt.grey{color:var(--faint);border-color:var(--line);background:transparent}
 .icon-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);
 background:var(--card);color:var(--muted);cursor:pointer;display:grid;place-items:center}
 h1{margin:0 0 4px;font-size:23px;font-weight:800;letter-spacing:-.5px}
@@ -599,7 +604,8 @@ font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
 <body>
 <header><div class="wrap hd">
   <div class="brand"><div class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7"/><circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>StockScope</div>
-  <span class="pill">● 股價截至 2026-12-23</span>
+  <span class="pill" title="已收市數據，唔係即時報價">● 股價截至 2026-12-23 收市</span>
+  <span class="pill mkt" id="mktpill"></span>
   <div class="tabs"><button class="tab on" data-tab="stocks" onclick="ssTab('stocks')">美股</button><button class="tab" data-tab="mpf" onclick="ssTab('mpf')">MPF</button></div>
   <div class="spacer"></div>
   <button class="icon-btn" id="theme" title="切換主題"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
@@ -2452,10 +2458,34 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       '<br>回測權重只用喺「共振」分；「評分」只按均線、RSI、MACD、52 週位置同 OBV 計，唔包形態。';
   }
   var _crypto=(DATA.rows||[]).filter(function(x){return x.type==='crypto';}).length;
+  // ── 市場狀態 pill：講清楚呢頁係「已收市」數據，唔係即時報價 ──
+  (function(){
+    var el=document.getElementById('mktpill'); if(!el) return;
+    var asof=DATA.asof||DATA.date||'';
+    var n=null;
+    try{
+      var parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',
+        weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+      var o={}; parts.forEach(function(x){o[x.type]=x.value;});
+      n={dow:o.weekday,hh:o.hour==='24'?'00':o.hour,mm:o.minute};
+    }catch(e){ return; }
+    var mins=(+n.hh)*60+(+n.mm);
+    var wd=['Mon','Tue','Wed','Thu','Fri'].indexOf(n.dow)>=0;
+    var t='', c='grey';
+    if(wd && mins>=570 && mins<960){ t='🟡 美股交易中 · 呢頁係 '+asof+' 收市價'; c='live'; }
+    else if(wd && mins>=240 && mins<570){ t='🟡 美股盤前 · 呢頁係 '+asof+' 收市價'; c='live'; }
+    else if(wd && mins>=960 && mins<1200){ t='🟢 美股已收市 · 等今晚更新'; c='ok'; }
+    else { t='⚪ 美股休市 · 呢頁係 '+asof+' 收市價'; }
+    el.textContent=t; el.className='pill mkt on '+c;
+    el.title='美東時間 '+n.hh+':'+n.mm+'（'+n.dow+'）· StockScope 只用已收市數據，唔係即時報價';
+  })();
+
   $('#foot').innerHTML='StockScope v'+DATA.version+' · 股價截至 '+(DATA.asof||DATA.date)+' 收市 · 更新時間 '+DATA.generated+
     (_crypto?('<br>加密貨幣（'+_crypto+' 隻）24 小時交易，價格為即時價，唔屬於「上一收市日」'):'')+
     (DATA.intraday?('<br>'+DATA.intraday):'')+
-    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
+    '<br>ℹ️ 全部數字都係「已收市」數據（最後完整交易日收市價），唔係即時報價；'
+    '美股開市中你喺券商 App 見到嘅價會同呢頁唔同，屬正常，每晚約 06:17 HKT 更新一次'+ 
+    '<br>走勢圖＝Finviz 官方日線圖，只喺美股收市後才抓，避免出現未完成嘅今日蠟燭'+    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
     '<br><a href="../pattern_scan_report.html">\u2190 睇\u539f\u6709\u8a73\u7d30\u5f62\u614b\u5831\u544a\uff08\u542b\u8d70\u52e2\u5716\uff09</a>'+
     '<br><a href="../index.html">\u2190 \u8fd4\u4e3b\u9801</a>';
 })();
