@@ -120,6 +120,16 @@ def _tdx_js() -> str:
     return ""
 
 
+def _load_chart_meta() -> dict:
+    """manifest 嘅時間／盤中旗（頁尾講清楚張圖幾時抓）。"""
+    try:
+        d = json.loads(CHARTS_FILE.read_text(encoding="utf-8"))
+        return {"generated": d.get("generated") or "", "live": bool(d.get("live")),
+                "count": d.get("count") or 0}
+    except Exception:  # noqa: BLE001
+        return {"generated": "", "live": False, "count": 0}
+
+
 def _load_charts() -> set:
     """讀 Finviz 官方圖 manifest，回傳有圖嘅 ticker 集合。
 
@@ -328,6 +338,7 @@ background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(236,72,153,.26));
 color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvpx{font-size:15px;font-weight:800}
 .fvch{font-size:12.5px;font-weight:700}
+.fvliv{font-size:9.5px;font-weight:800;color:#16a34a;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);border-radius:99px;padding:0 5px;white-space:nowrap;letter-spacing:0}
 .fvsc{font-size:14px;font-weight:800}
 .fvimg{width:100%;height:auto;display:block;border-radius:6px 6px 0 0;background:#fff}
 .fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
@@ -1601,12 +1612,72 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   $('#foot').innerHTML='StockScope v'+DATA.version+' · 股價截至 '+(DATA.asof||DATA.date)+' 收市 · 更新時間 '+DATA.generated+
     (_crypto?('<br>加密貨幣（'+_crypto+' 隻）24 小時交易，價格為即時價，唔屬於「上一收市日」'):'')+
     (DATA.intraday?('<br>'+DATA.intraday):'')+
-    '<br>ℹ️ 全部數字都係「已收市」數據（最後完整交易日收市價），唔係即時報價；'
-    '美股開市中你喺券商 App 見到嘅價會同呢頁唔同，屬正常，每晚約 06:17 HKT 更新一次'+ 
-    '<br>走勢圖＝Finviz 官方日線圖，只喺美股收市後才抓，避免出現未完成嘅今日蠟燭'+    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
+    '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
+    '評分／形態／52 週高低＝以 '+(DATA.asof||DATA.date)+' 收市數據計（盤中唔重算，避免分數跳來跳去）'+ 
+    '<br>走勢圖＝Finviz 官方日線圖，最後抓取：'+(window.__CHARTMETA__&&window.__CHARTMETA__.generated||'—')+
+    (window.__CHARTMETA__&&window.__CHARTMETA__.live?'（**盤中截圖，最後一支蠟燭未收市**）':'（已收市）')+    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
     '<br><a href="../pattern_scan_report.html">\u2190 睇\u539f\u6709\u8a73\u7d30\u5f62\u614b\u5831\u544a\uff08\u542b\u8d70\u52e2\u5716\uff09</a>'+
     '<br><a href="../index.html">\u2190 \u8fd4\u4e3b\u9801</a>';
 })();
+
+/* ===== 即時報價：每 60 秒 fetch data/live.json，直接改價位（唔重建頁面）===== */
+(function liveLoop(){
+  if(typeof fetch!=='function') return;   // 舊瀏覽器／jsdom 冇 fetch 就靜靜咁唔做
+  var LIVE={d:null, ok:false};
+  var TZ = 'America/New_York';
+  function fmtHm(iso){
+    try{
+      var d=new Date(iso);
+      return new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(d);
+    }catch(e){ return ''; }
+  }
+  function ageMin(){ return LIVE.d ? (Date.now()-LIVE.d.__t)/60000 : 1e9; }
+  function paintPill(){
+    var el=document.getElementById('mktpill'); if(!el||!LIVE.d) return;
+    var j=LIVE.d, mins=ageMin();
+    var when = mins<1 ? '啱啱' : (mins<90 ? Math.round(mins)+' 分鐘前' : '>90 分鐘（可能停更）');
+    var ses = j.session==='regular'?'交易中': j.session==='pre'?'盤前':
+              j.session==='lunch'?'午休': j.session==='post'?'收市後':'休市';
+    el.textContent='🟢 '+ses+' · 報價 '+when+' · '+(j.count||0)+' 隻';
+    el.className='pill mkt on '+(mins>30?'grey':'ok');
+    el.title='報價檔：'+j.generated+'（來源 '+j.source+'，每 10 分鐘由 GitHub Actions 更新）';
+  }
+  function apply(){
+    var j=LIVE.d; if(!j||!j.quotes) return;
+    var n=0;
+    document.querySelectorAll('.fvcard').forEach(function(c){
+      var tk=c.getAttribute('data-chart'); var q=j.quotes[tk]; if(!q) return;
+      var px=c.querySelector('.fvpx'), ch=c.querySelector('.fvch');
+      if(px) px.textContent=money(q.p);
+      if(ch){ ch.textContent=pct(q.c); ch.className='fvch '+cls(q.c); }
+      var hd=c.querySelector('.fvhd'), b=hd&&hd.querySelector('.fvliv');
+      if(hd){
+        if(!b){ b=document.createElement('span'); b.className='fvliv'; hd.appendChild(b); }
+        var hm=fmtHm(q.t);
+        b.textContent='● '+hm; b.title='即時價 '+money(q.p)+'（'+(q.t||'')+'）';
+      }
+      n++;
+    });
+    document.querySelectorAll('#body tbody tr[data-t]').forEach(function(tr){
+      var tk=tr.getAttribute('data-t'); var q=j.quotes[tk]; if(!q) return;
+      var tds=tr.children; if(tds.length<3) return;
+      tds[1].textContent=money(q.p);
+      tds[2].textContent=pct(q.c); tds[2].className=cls(q.c);
+      n++;
+    });
+    if(n){ LIVE.ok=true; paintPill(); }
+  }
+  function pull(){
+    fetch('data/live.json?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if(!j||!j.quotes) return; j.__t=Date.now(); LIVE.d=j; apply(); })
+      .catch(function(){});
+  }
+  var body=document.getElementById('body');
+  if(body) new MutationObserver(function(){ if(LIVE.d) apply(); }).observe(body,{childList:true});
+  pull(); setInterval(pull, 60000);
+})();
+
 """
 
 
@@ -1663,8 +1734,8 @@ def build():
         'stroke-width="2.6" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7"/>'
         '<circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>'
         'StockScope</div>\n'
-        f'  <span class="pill" title="已收市數據，唔係即時報價">● 股價截至 '
-        f'{html.escape(d.get("asof") or d["date"])} 收市</span>\n'
+        f'  <span class="pill" title="形態／評分／52 週高低用呢個交易日嘅收市數據計；價位見右邊即時報價">'
+        f'● 評分基準 {html.escape(d.get("asof") or d["date"])} 收市</span>\n'
         '  <span class="pill mkt" id="mktpill"></span>\n'
         '  <div class="tabs">'
         '<button class="tab on" data-tab="stocks" onclick="ssTab(\'stocks\')">\u7f8e\u80a1</button>'
@@ -1757,6 +1828,7 @@ def build():
         f'<script>window.__DATA__={payload};</script>\n'
         f'<script>window.__SIGSTATS__={signals_stats};</script>\n'
         f'<script>window.__CHARTS__={charts_json};</script>\n'
+        f'<script>window.__CHARTMETA__={json.dumps(_load_chart_meta(), ensure_ascii=False)};</script>\n'
         f'<script>window.__MPF__={mpf_json};</script>\n'
         f'<script>{_macd_js()}</script>\n'
         f'<script>{_tdx_js()}</script>\n'

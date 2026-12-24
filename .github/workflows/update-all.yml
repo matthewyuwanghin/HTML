@@ -1,0 +1,33 @@
+name: 一次過更新兩個網站（US + JP）
+
+# 手動用：Actions → 呢個 workflow → Run workflow
+# 會順序跑：
+#   1) StockScope 形態評分（美股：掃描 + 回測 + Finviz 圖 + MPF）
+#   2) StockScope 形態評分 JP（日股：掃描 + 回測 + 圖）
+# 兩個都會自動 commit + push，GitHub Pages 隨後自動 rebuild。
+#
+# 註：日股嗰步喺東京開市中會「安全跳過」（唔會出半日數據），
+#     價位仍然會由 stockscope-live.yml 每 10 分鐘更新。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-all
+  cancel-in-progress: false
+
+jobs:
+  us:
+    name: 美股 StockScope
+    uses: ./.github/workflows/stockscope.yml
+    permissions:
+      contents: write
+
+  jp:
+    name: 日股 StockScope
+    needs: us
+    uses: ./.github/workflows/stockscope-jp-daily.yml
+    permissions:
+      contents: write

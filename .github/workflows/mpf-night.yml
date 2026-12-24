@@ -1,0 +1,92 @@
+name: MPF 夜間 NAV 更新（18:07 HKT）
+
+# 為何要第二次跑：
+#   三間受託人（宏利 / 永明 / BCT）通常喺當日收市後（下午至黃昏）先公布當日 NAV，
+#   凌晨 06:17 嗰次抓到嘅多數係 T-1 嘅數。呢個 workflow 喺 18:07 HKT 再抓一次，
+#   令 MPF 分頁「最新 NAV 日」盡量等於今日，唔會永遠落後一日。
+
+on:
+  # 18:07 HKT = 10:07 UTC。GitHub schedule 可能延遲 5–20 分鐘。
+  schedule:
+    - cron: '7 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stockscope-mpf-night
+  cancel-in-progress: false
+
+jobs:
+  mpf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 1️⃣ 取出程式碼
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 2️⃣ 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 3️⃣ 安裝依賴（只裝 MPF 需要嘅）
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests curl_cffi openpyxl xlrd pandas numpy
+
+      - name: 4️⃣ 抓 MPF 最新 NAV
+        env:
+          TZ: Asia/Hong_Kong
+        run: |
+          python3 stockscope/mpf/fetch_mpf.py --history 260 --bct \
+            || (echo "⚠️ rich 第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf.py --history 260 --bct) \
+            || echo "::warning::MPF rich 抓取失敗"
+          python3 stockscope/mpf/fetch_mpf_all.py --scope mpf3 --months 12 \
+            || (echo "⚠️ 全市場第一次失敗，等 25 秒再試…" && sleep 25 && python3 stockscope/mpf/fetch_mpf_all.py --scope mpf3 --months 12) \
+            || echo "::warning::MPF 全市場抓取失敗"
+          ls -lh stockscope/data/mpf.json stockscope/data/mpf_rich.json 2>/dev/null || true
+
+      - name: 5️⃣ 檢查 NAV 日期
+        run: |
+          python3 -c "
+          import json, datetime, sys
+          d = json.load(open('stockscope/data/mpf.json'))
+          f = d.get('funds') or []
+          dates = sorted([x.get('as_of') for x in f if x.get('as_of')])
+          latest = dates[-1] if dates else None
+          same = sum(1 for x in dates if x == latest)
+          today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()
+          print(f'基金 {len(f)} 隻 · 最新 NAV 日 {latest} · {same} 隻同日 · 今日 {today}')
+          if not f:
+              print('::warning::mpf.json 冇基金資料')
+          "
+
+      - name: 6️⃣ 重新生成網頁（只重砌 HTML，唔重抓股票／圖表）
+        env:
+          EXPORT_DIR: stockscope/data
+          TZ: Asia/Hong_Kong
+        run: python3 stockscope/build_page.py
+
+      - name: 7️⃣ Commit & push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stockscope/data/mpf.json stockscope/data/mpf_rich.json \
+                  stockscope/index.html stockscope/mpf
+          if git diff --cached --quiet; then
+            echo "NAV 冇變，跳過"
+            exit 0
+          fi
+          git commit -m "🏦 MPF NAV 夜間更新 - $(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M') HKT"
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            if git push; then echo "✅ 已推送（第 $i 次嘗試）"; ok=1; break; fi
+            echo "⚠️ 第 $i 次 push 被拒 — 同步遠端再試"
+            git pull --rebase --autostash origin main || { git rebase --abort 2>/dev/null || true; git pull --no-rebase origin main || true; }
+            sleep 15
+          done
+          [ "$ok" = 1 ] || { echo "::error::push 6 次都失敗"; exit 1; }
