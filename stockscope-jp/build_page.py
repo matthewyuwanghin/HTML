@@ -941,7 +941,7 @@ function patList(r){
 }
 
 function tdxWrap(r){
-  var o = r.ohlc;
+  var o = r.ohlcLive||r.ohlc;
   if(!o || !o.tb || o.tb.length < 5) return '';
   var cur = o.tb[o.tb.length-1];
   var c = cur==null ? '#64748b' : cur>=90 ? '#f87171' : cur>=70 ? '#fbbf24' :
@@ -1097,6 +1097,7 @@ function dragonPanel(r, HH){
     +h+'</div>';
 }
 function drawCards(rows){
+  window.__CARDS__=rows;   // 即時重算 loop 要搵返 row
   const t0=performance.now();
   let h='<div class="fvgrid">';
   for(const r of rows){
@@ -1129,7 +1130,7 @@ function drawCards(rows){
            '<div class="fvml"><span><i class="m"></i>MACD</span>'+
            '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
            '<span style="margin-left:auto">(12,26,9) \u00b7 \u6700\u5f8c 80 \u65e5</span></div>'+
-           macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
+           macdPanel((r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).m, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).sg, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).mh, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).t, 88)+
          '</div>'+
          tdxWrap(r);
     }else{
@@ -1138,7 +1139,7 @@ function drawCards(rows){
          sparkSvg(r.ohlc,true)+'</div>'+
          '<div class="fvmw"><div class="fvml"><span><i class="m"></i>MACD</span>'+
          '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span></div>'+
-         macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
+         macdPanel((r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).m, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).sg, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).mh, (r.ohlcLive||r.ohlc)&&(r.ohlcLive||r.ohlc).t, 88)+
          '</div>'+
          tdxWrap(r);
     }
@@ -1357,7 +1358,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
     '評分／形態＝以 '+(DATA.price_date||DATA.date)+' 收市數據計（盤中唔重算）'+
-    '<br>走勢圖＝本地用同一份日線數據畫（K 線＋SMA＋形態線：三角／楔形／通道／雙底頂Ｏ頭肩／水平支持阻力），跟評分基準同一日'+
+    '<br>走勢圖＝本地用同一份日線數據畫（K 線＋SMA＋形態線：三角／楔形／通道／雙底頂／頭肩／水平支持阻力）；有即時報價時多畫一根「今日」臨時 K 線'+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="../stockscope/index.html">→ 返美股版 StockScope</a>'+
     '<br><a href="../index.html">← 返網站主頁</a>';
@@ -1393,6 +1394,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   }
   function apply(){
     var j=LIVE.d; if(!j||!j.quotes) return;
+    window.__LIVEQ__=j.quotes; window.__LIVETS__=j.ts;
     var n=0;
     document.querySelectorAll('.fvcard').forEach(function(c){
       var tk=c.getAttribute('data-chart'); var q=j.quotes[tk]; if(!q) return;
@@ -1425,6 +1427,70 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   var body=document.getElementById('body');
   if(body) new MutationObserver(function(){ if(LIVE.d) apply(); }).observe(body,{childList:true});
   pull(); setInterval(pull, 60000);
+})();
+
+/* ===== 即時重算（data/live_score.json）=====
+   每晚嘅 export 只計到收市；呢個 loop 每 5 分鐘攞一次「用即時價重算」嘅
+   分數／等級／形態清單／RSI／MA／MACD／頂底，然後：
+     · 卡片同表格嘅數字即刻換（分數、等級、形態數、形態清單、距 MA50…）
+     · 走勢圖多畫一根「臨時 K 線」（今日，未收市），最後一支＝即時價
+   收市時 live_score 會同每晚一樣（delta≈0），所以唔會亂跳。 */
+function liveOhlc(r,s){
+  var b=r.ohlc; if(!b||!s||!s.last) return null;
+  var o0=r.__o0||(r.__o0=b);          // 原始（收市）數據，避免重複 push
+  function cp(a,x){ var z=(a||[]).slice(); z.push(x==null?null:x); return z; }
+  var L=s.last;
+  return {
+    o:cp(o0.o,L.o), h:cp(o0.h,L.h), l:cp(o0.l,L.l), c:cp(o0.c,L.c),
+    v:cp(o0.v,L.v), t:cp(o0.t,L.t),
+    s20:cp(o0.s20,L.s20), s50:cp(o0.s50,L.s50), s200:cp(o0.s200,L.s200),
+    m:cp(o0.m,L.m), sg:cp(o0.sg,L.sg), mh:cp(o0.mh,L.mh),
+    tb:o0.tb?cp(o0.tb,L.tb):o0.tb
+  };
+}
+(function scoreLoop(){
+  if(typeof fetch!=='function') return;
+  var lastTs=0, busy=false;
+  function pill(j){
+    var el=document.getElementById('scorepill'); if(!el) return;
+    var hm='';
+    try{ hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour:'2-digit',
+      minute:'2-digit',hour12:false}).format(new Date(((window.__LIVETS__||(j&&j.ts))||0)*1000||Date.now())); }catch(e){}
+    el.textContent='● 即時 · '+(hm||'')+' HKT';
+    el.title='分數／形態／指標用即時價重算（每 10 分鐘，未收市）· 收市後會回復相同結果';
+    el.className='pill liv';
+  }
+  function apply(j){
+    if(!j||!j.tickers) return;
+    var tk=Object.keys(j.tickers), byTk={};
+    (window.__CARDS__||[]).forEach(function(r){ if(r&&r.ticker)byTk[r.ticker]=r; });
+    var changed=0;
+    for(var i=0;i<tk.length;i++){
+      var k=tk[i], s=j.tickers[k], r=byTk[k]; if(!r||!s) continue;
+      if(s.score!=null){ r.score=s.score; r.grade=s.grade; }
+      if(s.patterns){ r.patterns=s.patterns; r.pattern_count=s.patterns.length; }
+      if(s.rsi!=null) r.rsi=s.rsi;
+      if(s.d_ma50!=null) r.d_ma50=s.d_ma50;
+      var lo=liveOhlc(r,s); if(lo) r.ohlcLive=lo;
+      changed++;
+    }
+    if(changed){
+      draw();
+      if(typeof lazyCharts==='function') lazyCharts();
+      pill(j);
+    }
+  }
+  function pull(){
+    if(busy) return; busy=true;
+    fetch('data/live_score.json?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ busy=false;
+        if(!j||!j.ts||j.ts===lastTs) return;
+        lastTs=j.ts; apply(j);
+      })
+      .catch(function(){ busy=false; });
+  }
+  pull(); setInterval(pull, 300000);
 })();
 
 """
@@ -1474,7 +1540,7 @@ def build():
         'stroke-width="2.6" stroke-linecap="round"><path d="M3 17l5-6 4 3 5-7"/>'
         '<circle cx="20" cy="7" r="1.6" fill="#fff"/></svg></div>'
         'StockScope JP</div>\n'
-        f'  <span class="pill" title="形態／評分用呢個交易日嘅收市數據計；價位見右邊即時報價">'
+        f'  <span class="pill" id="scorepill" title="形態／評分用呢個交易日嘅收市數據計；價位見右邊即時報價">'
         f'● 評分基準 {html.escape(d["price_date"] + " 收市" if d.get("price_date") else d["date"])}</span>\n'
         '  <span class="pill mkt" id="mktpill"></span>\n'
         '  <div class="spacer"></div>\n'
