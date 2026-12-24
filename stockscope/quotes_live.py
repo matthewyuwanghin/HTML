@@ -22,6 +22,7 @@
 --------------------
 {
   "generated": "2026-12-26 01:12 HKT",
+  "ts": 1798705920,
   "market": "us",
   "session": "regular",          # pre / regular / lunch / post / closed
   "asof": "2026-12-24",          # 最後完整交易日（嚟自 latest.json）
@@ -194,6 +195,8 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
 
     payload = {
         "generated": hkt_now(),
+        # 前端靠呢個 epoch 計「報價幾多分鐘前」；唔好用字串 parse（HKT 字串瀏覽器唔一定識）
+        "ts": int(time.time()),
         "market": market,
         "session": state,
         "asof": asof,
