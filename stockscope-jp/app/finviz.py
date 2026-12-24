@@ -53,7 +53,7 @@ def fetch_png(ticker: str, session=None) -> bytes | None:
     params = {
         "t": ticker,
         "ty": "c",      # candle
-        "ta": "1",      # 顯示技術指標（趨勢線喺入面）
+        "ta": "0",      # 唔要 Finviz 嘅 SMA 均線圖層（我哋自己畫，避免兩套線撈亂）
         "p": "d",       # daily
         "s": "l",       # size large（實測 s= 係 no-op，全部 466×219）
     }

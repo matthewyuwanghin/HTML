@@ -1410,8 +1410,12 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
       var hd=c.querySelector('.fvhd'), b=hd&&hd.querySelector('.fvliv');
       if(hd){
         if(!b){ b=document.createElement('span'); b.className='fvliv'; hd.appendChild(b); }
-        var hm=fmtHm(q.t);
-        b.textContent='● '+hm+' HKT'; b.title='香港時間 '+hm+' · 即時價 '+money(q.p)+'（原始時間戳 '+(q.t||'')+'）';
+        // 全部卡片用同一個「報價檔」時間（舊版用 q.t＝每隻股最後成交時間，所以隻隻唔同）
+        var hm=fmtHm(new Date((j.ts||0)*1000).toISOString());
+        var trade=fmtHm(q.t);
+        b.textContent='● '+hm+' HKT';
+        b.title='報價檔 '+hm+' HKT · 即時價 '+money(q.p)+
+                (trade&&trade!==hm?'\n此股最後成交：'+trade+' HKT（收市後成交少，成交時間會早啲）':'');
       }
       n++;
     });
