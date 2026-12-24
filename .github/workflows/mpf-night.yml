@@ -6,9 +6,12 @@ name: MPF 夜間 NAV 更新（18:07 HKT）
 #   令 MPF 分頁「最新 NAV 日」盡量等於今日，唔會永遠落後一日。
 
 on:
-  # 18:07 HKT = 10:07 UTC。GitHub schedule 可能延遲 5–20 分鐘。
+  # 18:07 HKT = 10:07 UTC。GitHub schedule 可能延遲 5–20 分鐘（實測有時幾個鐘先跑）。
+  # 所以排三個時段（18:07 / 19:37 / 20:07 HKT）撞多次機會；冇新 NAV 就自動唔 commit。
   schedule:
     - cron: '7 10 * * *'
+    - cron: '37 11 * * *'
+    - cron: '7 12 * * *'
   workflow_dispatch:
 
 permissions:
