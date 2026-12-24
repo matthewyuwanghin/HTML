@@ -70,7 +70,7 @@ tbody tr:hover{background:rgba(91,141,239,.07)}
 tbody td{padding:9px 12px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
 tbody td:first-child{text-align:left}
 .tk{font-weight:800;font-size:12.5px}
-.nm{font-size:10px;color:var(--faint);max-width:190px;overflow:hidden;
+.nm{font-size:11.5px;color:var(--muted);font-weight:600;max-width:230px;overflow:hidden;
 text-overflow:ellipsis;white-space:nowrap}
 .up{color:var(--green)}.dn{color:var(--red)}
 .g{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:6px;
@@ -135,7 +135,7 @@ animation:cmPop .18s cubic-bezier(.2,.9,.3,1.2)}
 .chart-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;
 border-bottom:1px solid var(--line);background:var(--card2);flex-wrap:wrap}
 .chart-tk{font-size:17px;font-weight:800;letter-spacing:-.4px}
-.chart-nm{font-size:11px;color:var(--faint);margin-top:1px}
+.chart-nm{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:2px}
 .chart-meta{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .chart-note{padding:8px 16px 13px;font-size:10px;color:var(--faint)}
 .chart-hint{display:flex;align-items:center;gap:7px;margin:0 13px 10px;padding:8px 11px;
@@ -172,8 +172,8 @@ padding:11px 12px 9px;overflow:hidden;transition:border-color .13s,transform .13
 box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(91,141,239,.3)}
 .fvhd{display:flex;align-items:center;gap:8px;margin:0 0 7px;flex-wrap:wrap}
 .fvtk{font-size:17px;font-weight:800;letter-spacing:-.4px}
-.fvnm{font-size:11px;color:var(--faint);flex:1;min-width:0;overflow:hidden;
-text-overflow:ellipsis;white-space:nowrap}
+.fvnm{font-size:12.5px;color:var(--muted);font-weight:600;letter-spacing:.01em;
+flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fvpcx{font-size:10px;font-weight:800;padding:2px 7px;border-radius:4px;
 background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(236,72,153,.26));
 color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
@@ -277,7 +277,7 @@ font-variant-numeric:tabular-nums}
   .chart-hd{padding:10px 12px;flex:none;position:sticky;top:0;z-index:2;
     background:var(--card2);border-radius:0}
   .chart-tk{font-size:16px}
-  .chart-nm{font-size:10px}
+  .chart-nm{font-size:12px}
   .chart-meta{gap:6px}
   #cbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px}
   #cbody img{width:100%;height:auto;border-radius:6px 6px 0 0}
@@ -292,7 +292,7 @@ font-variant-numeric:tabular-nums}
   /* 標題列：ticker + 形態 badge 一行，價格推到第二行 */
   .fvhd{gap:6px;margin:0 0 6px}
   .fvtk{font-size:16px}
-  .fvnm{display:none}                     /* 公司名太長，手機唔顯示 */
+  .fvnm{display:block;order:9;flex:1 1 100%;font-size:11.5px;margin-top:1px}
   .fvpx{font-size:15px;margin-left:auto}
   .fvch{font-size:11.5px}
   .fvsc{font-size:13px}
@@ -455,11 +455,7 @@ font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
       <button class="chip" data-f="all">全部</button>
       <button class="chip" data-f="stock">股票</button>
       <button class="chip" data-f="etf">ETF</button>
-      <button class="chip" data-f="80">80 分以上</button>
-      <button class="chip" data-f="65">65 分以上</button>
-      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>
       <button class="chip" data-f="20p">20+ 形態</button>
-      <button class="chip" data-f="tradeable">✅ 買得到</button>
       <button class="chip" data-f="fresh" title="5 個交易日內創過 60 日新高">★ 新鮮突破</button>
       <button class="chip" data-f="safe">✓ 冇警告</button>
       <select id="sssSort" title="排序" style="margin-left:auto"></select>
@@ -2077,12 +2073,8 @@ function filtered(){
   let o=DATA.rows||[];
   if(FILTER==='stock')o=o.filter(r=>r.type==='stock');
   else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
-  else if(FILTER==='80')o=o.filter(r=>(r.score||0)>=80);
-  else if(FILTER==='65')o=o.filter(r=>(r.score||0)>=65);
-  else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
-  else if(FILTER==='tradeable')o=o.filter(r=>r.liq==='great'||r.liq==='ok');
   else if(FILTER==='fresh')o=o.filter(r=>r.ds!=null&&r.ds<=5&&(r.liq==='great'||r.liq==='ok'));
   else if(FILTER==='safe')o=o.filter(r=>(r.flags||[]).length===0&&(r.liq==='great'||r.liq==='ok'));
   if(Q){const q=Q.normalize('NFKC').toLowerCase();o=o.filter(r=>{
@@ -2559,7 +2551,7 @@ function drawCards(rows){
       '<span class="fvtk">'+tk+'</span>'+
       '<span class="g g-'+gcls(r.grade)+'">'+(r.grade||'?')+'</span>'+
       '<span class="fvpcx">'+pc+' \u5f62\u614b</span>'+
-      '<span class="fvnm">'+(r.name||'')+'</span>'+
+      '<span class="fvnm" title="'+(r.name||'')+'">'+(r.name||'')+'</span>'+
       '<span class="fvpx">'+money(r.price)+'</span>'+
       '<span class="fvch '+cls(r.change_pct)+'">'+pct(r.change_pct)+'</span>'+
       '<span class="fvsc" style="color:'+sc(r.score||0)+'">'+(r.score||0).toFixed(0)+'</span>'+
