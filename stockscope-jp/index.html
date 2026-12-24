@@ -912,6 +912,13 @@ function tdxPanel(o, H) {
            '" fill="' + (hv >= 0 ? C_UP : C_DN) + '" opacity=".62"/>';
     }
 
+    /* ---- 形態線（三角／楔形／通道／雙底頂／頭肩／支持阻力）---- */
+    if (opts.row) {
+      var _ov = patOverlay(ohlc, opts.row, X, PY, n,
+                           { top: y0, bot: y1, labels: true, fs: W < 700 ? 8.5 : 10 });
+      if (_ov && _ov.svg) g += _ov.svg;
+    }
+
     /* ---- K 線 ---- */
     for (i = 0; i < n; i++) {
       var o = O[i] != null ? O[i] : C[i];
@@ -1107,6 +1114,203 @@ function tdxPanel(o, H) {
   }
 
   /* 成交量刻度文字（K/M/B） */
+  /* ==============================================================
+     形態線（pattern lines）—— 卡片細圖同大圖共用
+     --------------------------------------------------------------
+     由 ohlc + row.patterns 即場計算，唔使用 Finviz 圖：
+       · 三角形／楔形／通道 → 上下樞紐回歸線（延伸去最右）
+       · 支持／阻力／整固 → 水平虛線（冇就用成交量 POC）
+       · 雙底／雙頂 → 兩個樞紐連線 + 頸線
+       · 頭肩頂／頭肩底 → 三個樞紐 + 頸線
+     X(i) / Y(v) 由呼叫者提供（window 內嘅 index）；opts.top/bot 用嚟夾住，
+     唔會畫出圖外面。
+     ============================================================== */
+  var PAT_LIN = /triangle|wedge|channel|flag|pennant|rectangle|ascending|descending|symmetrical/;
+  var PAT_LEV = /support|resistance|s\/r|consolidation|breakout|range/;
+  var PAT_DBL = /double bottom|double top/;
+  var PAT_HS = /head and shoulders|inverse head/;
+
+  function patInfo(row) {
+    var ps = (row && row.patterns) || [];
+    var o = { lin: [], lev: [], dbl: [], hs: [] };
+    for (var i = 0; i < ps.length; i++) {
+      var p = String(ps[i]), q = p.toLowerCase();
+      if (PAT_LIN.test(q)) o.lin.push(p);
+      if (PAT_LEV.test(q)) o.lev.push(p);
+      if (PAT_DBL.test(q)) o.dbl.push(p);
+      if (PAT_HS.test(q)) o.hs.push(p);
+    }
+    return o;
+  }
+
+  function patTags(row) {
+    var o = patInfo(row), t = [];
+    if (o.lin.length) t.push('\u25b2 ' + o.lin[0]);
+    if (o.lev.length) t.push('\u2500 S/R');
+    if (o.dbl.length) t.push('\u25b2 ' + o.dbl[0]);
+    if (o.hs.length) t.push('\u25b2 ' + o.hs[0]);
+    return t.slice(0, 3);
+  }
+
+  function patOverlay(ohlc, row, X, Y, n, opts) {
+    opts = opts || {};
+    var none = { svg: '', tags: [] };
+    if (!ohlc || !ohlc.c || !n) return none;
+    var C = ohlc.c, H = ohlc.h || C, Lo = ohlc.l || C;
+    var L = C.length, off = Math.max(0, L - n), m = L - off;
+    if (m < 20) return none;
+    var info = patInfo(row);
+    var top = opts.top == null ? -1e9 : opts.top;
+    var bot = opts.bot == null ? 1e9 : opts.bot;
+    var fs = opts.fs || 10, showLabel = !!opts.labels;
+    var tags = patTags(row);
+    if (!info.lin.length && !info.lev.length && !info.dbl.length && !info.hs.length) {
+      var poc0 = (row && row.prof && row.prof.poc) || null;
+      if (!poc0) return none;
+    }
+
+    function cAt(i) { return C[off + i]; }
+    function hAt(i) { return H[off + i]; }
+    function lAt(i) { return Lo[off + i]; }
+    function cy(v) {
+      var yv = Y(v);
+      if (yv == null || !isFinite(yv)) return null;
+      return Math.max(top + 2, Math.min(bot - 2, yv));
+    }
+    var s = '';
+    function line(x1, y1, x2, y2, col, w, dash, op) {
+      if (y1 == null || y2 == null) return;
+      s += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) +
+           '" y2="' + y2.toFixed(1) + '" stroke="' + col + '" stroke-width="' + w + '"' +
+           (dash ? ' stroke-dasharray="' + dash + '"' : '') +
+           ' opacity="' + (op == null ? 1 : op) + '" stroke-linecap="round"/>';
+    }
+    function text(x, y, str, col, anchor) {
+      if (!showLabel || y == null) return;
+      // 白色外框（halo）令文字唔會同軸上價位數字疊住睇唔清
+      s += '<text x="' + (x - 4).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" fill="' + col +
+           '" stroke="#fff" stroke-width="2.6" paint-order="stroke" font-size="' + fs +
+           '" font-weight="700" font-family="ui-monospace,Menlo,monospace" text-anchor="' +
+           (anchor || 'start') + '">' + str + '</text>';
+    }
+
+    /* ---- 樞紐（fractal） ---- */
+    var k = 3, ph = [], pl = [], i, j;
+    for (i = k; i < m - k; i++) {
+      var isH = true, isL = true;
+      for (j = i - k; j <= i + k; j++) {
+        if (hAt(j) > hAt(i)) isH = false;
+        if (lAt(j) < lAt(i)) isL = false;
+      }
+      if (isH) ph.push(i);
+      if (isL) pl.push(i);
+    }
+    function fit(idx, val) {
+      if (idx.length < 2) return null;
+      // val 可以係 function（hAt/lAt）或者 array
+      var get = (typeof val === 'function') ? val : function (i) { return val[i]; };
+      var sx = 0, sy = 0, sxx = 0, sxy = 0, q;
+      for (q = 0; q < idx.length; q++) {
+        var yv = get(idx[q]);
+        if (yv == null || !isFinite(yv)) continue;
+        sx += idx[q]; sy += yv;
+        sxx += idx[q] * idx[q]; sxy += idx[q] * yv;
+      }
+      var d = idx.length * sxx - sx * sx;
+      if (!d) return null;
+      var mm = (idx.length * sxy - sx * sy) / d;
+      return { m: mm, b: (sy - mm * sx) / idx.length };
+    }
+
+    /* ---- 三角形／楔形／通道：上下樞紐線 ---- */
+    if (info.lin.length) {
+      var hiIdx = ph.slice(-4), loIdx = pl.slice(-4);
+      var fh = fit(hiIdx, hAt), fl = fit(loIdx, lAt);
+      if (fh) {
+        line(X(hiIdx[0]), cy(fh.m * hiIdx[0] + fh.b), X(m - 1), cy(fh.m * (m - 1) + fh.b),
+             '#1d4ed8', 1.6, null, 0.95);
+      }
+      if (fl) {
+        line(X(loIdx[0]), cy(fl.m * loIdx[0] + fl.b), X(m - 1), cy(fl.m * (m - 1) + fl.b),
+             '#1d4ed8', 1.6, null, 0.95);
+      }
+    }
+
+    /* ---- 支持／阻力（冇就用成交量 POC） ---- */
+    var prof = (row && row.prof) || {};
+    var price = cAt(m - 1);
+    var sup = null, res = null, q2;
+    for (q2 = 0; q2 < pl.length; q2++) {
+      var lv = lAt(pl[q2]);
+      if (lv < price * 0.995 && (sup == null || lv > sup)) sup = lv;
+    }
+    for (q2 = 0; q2 < ph.length; q2++) {
+      var hv = hAt(ph[q2]);
+      if (hv > price * 1.005 && (res == null || hv < res)) res = hv;
+    }
+    if (info.lev.length) {
+      if (sup == null) sup = prof.val || null;
+      if (res == null) res = prof.vah || null;
+      if (sup) {
+        line(X(0), cy(sup), X(m - 1), cy(sup), '#0e9f6e', 1.1, '5 4', 0.9);
+        text(X(m - 1), cy(sup), 'S ' + nf(sup, Math.abs(sup) >= 100 ? 0 : 2), '#0e9f6e', 'end');
+      }
+      if (res) {
+        line(X(0), cy(res), X(m - 1), cy(res), '#e11d48', 1.1, '5 4', 0.9);
+        text(X(m - 1), cy(res), 'R ' + nf(res, Math.abs(res) >= 100 ? 0 : 2), '#e11d48', 'end');
+      }
+    } else if (prof.poc) {
+      line(X(0), cy(prof.poc), X(m - 1), cy(prof.poc), '#94a3b8', 0.9, '2 3', 0.85);
+      text(X(m - 1), cy(prof.poc), 'POC ' + nf(prof.poc, Math.abs(prof.poc) >= 100 ? 0 : 2),
+           '#64748b', 'end');
+    }
+
+    /* ---- 雙底／雙頂 ---- */
+    if (info.dbl.length) {
+      var isBottom = /bottom/i.test(info.dbl[0]);
+      var piv = isBottom ? pl : ph;
+      if (piv.length >= 2) {
+        var a = piv[piv.length - 2], b = piv[piv.length - 1];
+        if (b - a >= 4) {
+          var va = isBottom ? lAt(a) : hAt(a), vb = isBottom ? lAt(b) : hAt(b);
+          line(X(a), cy(va), X(b), cy(vb), '#f59e0b', 1.4, null, 0.95);
+          s += '<circle cx="' + X(a).toFixed(1) + '" cy="' + cy(va).toFixed(1) +
+               '" r="3" fill="#f59e0b"/><circle cx="' + X(b).toFixed(1) + '" cy="' +
+               cy(vb).toFixed(1) + '" r="3" fill="#f59e0b"/>';
+          var nl = isBottom ? -1e9 : 1e9, q3;
+          for (q3 = a; q3 <= b; q3++) {
+            var zz = isBottom ? hAt(q3) : lAt(q3);
+            if (isBottom ? zz > nl : zz < nl) nl = zz;
+          }
+          line(X(a), cy(nl), X(m - 1), cy(nl), '#f59e0b', 1.0, '3 3', 0.85);
+          text(X(a) + 3, cy(nl), 'neckline', '#f59e0b', 'start');
+        }
+      }
+    }
+
+    /* ---- 頭肩頂／頭肩底 ---- */
+    if (info.hs.length) {
+      var inv = /inverse/i.test(info.hs[0]);
+      var piv2 = inv ? pl : ph;
+      if (piv2.length >= 3) {
+        var p1 = piv2[piv2.length - 3], p2 = piv2[piv2.length - 2], p3 = piv2[piv2.length - 1];
+        [p1, p2, p3].forEach(function (qq) {
+          var vv = inv ? lAt(qq) : hAt(qq);
+          s += '<circle cx="' + X(qq).toFixed(1) + '" cy="' + cy(vv).toFixed(1) +
+               '" r="2.8" fill="#8b5cf6"/>';
+        });
+        var n1 = inv ? hAt(p1) : lAt(p1), n2 = inv ? hAt(p3) : lAt(p3);
+        var nl2 = (n1 + n2) / 2;
+        line(X(p1), cy(nl2), X(m - 1), cy(nl2), '#8b5cf6', 1.0, '3 3', 0.85);
+      }
+    }
+
+    return { svg: s ? '<g class="patline">' + s + '</g>' : '', tags: tags };
+  }
+
+  window.patOverlay = patOverlay;
+  window.patTags = patTags;
+
   function vf(v, ref) {
     if (v == null || !isFinite(v)) return '';
     if (ref >= 1e9) return (v / 1e9).toFixed(1) + 'B';
@@ -1165,7 +1369,7 @@ function tdxPanel(o, H) {
               '</div>';
     } else {
       var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 60));
-      html = fullChart(r.ohlc, { w: avail });
+      html = fullChart(r.ohlc, { w: avail, row: r });
     }
 
     if (typeof window.usPanelHtml === 'function')
@@ -1204,7 +1408,7 @@ function tdxPanel(o, H) {
 
     // 按可用寬度畫圖（手機用返螢幕闊度，最多 1180）
     var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 68));
-    var _ch = fullChart(r.ohlc, { w: avail });
+    var _ch = fullChart(r.ohlc, { w: avail, row: r });
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     // 極端價位（合股／暴跌）→ 圖用對數刻度，喺圖上面用 HTML 講清楚（唔會壓住 K 線）
@@ -2145,7 +2349,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
     '評分／形態＝以 '+(DATA.price_date||DATA.date)+' 收市數據計（盤中唔重算）'+
-    '<br>走勢圖＝本地用日線數據畫（跟評分基準同一日）'+
+    '<br>走勢圖＝本地用同一份日線數據畫（K 線＋SMA＋形態線：三角／楔形／通道／雙底頂Ｏ頭肩／水平支持阻力），跟評分基準同一日'+
     '<br>自動更新：每日東京收市後（香港時間約 15:37 起，GitHub 排程可能遲幾個鐘）'+
     '<br><a href="../stockscope/index.html">→ 返美股版 StockScope</a>'+
     '<br><a href="../index.html">← 返網站主頁</a>';

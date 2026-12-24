@@ -196,10 +196,15 @@ def _build_charts(rows: list[dict], hist: dict) -> dict:
     tickers = []
     misses = []
     total_bytes = 0
-    print(f"[4/5] 畫 {len(rows)} 張 Finviz 式日股圖 …", flush=True)
+    # 圖入面寫「<日期> close」→ 同評分基準（price_date）同一天，唔會圖新數舊
+    try:
+        asof = Counter(df.index[-1].date() for df in hist.values()).most_common(1)[0][0].isoformat()
+    except Exception:  # noqa: BLE001
+        asof = None
+    print(f"[4/5] 畫 {len(rows)} 張 Finviz 式日股圖（K 線＋均線＋形態線）…", flush=True)
     for row in rows:
         tk = row["ticker"]
-        data = render_chart_webp(tk, row.get("ohlc") or {})
+        data = render_chart_webp(tk, row.get("ohlc") or {}, row, asof)
         if not data:
             misses.append(tk)
             continue
@@ -216,6 +221,9 @@ def _build_charts(rows: list[dict], hist: dict) -> dict:
     print(f"      ✅ {len(tickers)}/{len(rows)} 張  {total_bytes / 1024:.0f} KB", flush=True)
     return {
         "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
+        "source": "local",
+        "live": False,
+        "asof": asof,
         "fmt": "webp",
         "lossless": True,
         "size": [932, 438],

@@ -331,79 +331,37 @@ def _clean_row(r: dict) -> dict:
     }
 
 
-def _build_charts(rows: list[dict], workers: int = 12) -> dict:
-    """下載每隻股票嘅 Finviz 官方 K 線圖，存做 docs/data/charts/{TICKER}.webp。
+def _build_charts(rows: list[dict], workers: int = 4, asof: str | None = None) -> dict:
+    """走勢圖改為**前端 SVG**：呢度只寫一個細細個 manifest，唔再存任何圖檔。
 
-    回傳 manifest（細細個，唔含圖）：
-        {"generated": ..., "fmt": "webp", "lossless": true,
-         "size": [466, 219], "count": 448, "miss": [...],
-         "tickers": ["RCL", "AMC", ...]}
+    歷史：原本每日由 Finviz 抓 429 張 webp 圖，但 Finviz 個 endpoint 係「即時」嘅，
+    盤前／開市跑就會多一支未完成嘅今日蠟燭（評分／價位係上一個收市日）→ 圖新數舊。
+    而家 build_page 用 latest.json 嘅 ohlc 喺瀏覽器直接畫 SVG（K 線＋SMA20/50/200
+    ＋形態線＋成交量），同一支 bar、同一個 asof，而且唔使存 5–14 MB 圖檔。
     """
-    from app import finviz
-
-    tickers = [r["ticker"] for r in rows if r.get("ticker")]
-
-    # ⚠ 每次 run 都重新抓全部 Finviz 圖（用戶要求圖每次更新，唔好跳過；
-    #   Finviz 圖每日多一支蠟燭，同日 re-run 都要攞最新嗰張）
-    print(f"      ⬇️  抓 Finviz 官方圖（{len(tickers)} 隻，{workers} 線程）…",
-          flush=True)
-
-    t0 = time.time()
-    raw = finviz.fetch_many(
-        tickers, workers=workers,
-        progress=lambda d, t, ok: print(f"          {d}/{t}  成功 {ok}",
-                                        flush=True),
-    )
-    got = {t: v for t, v in raw.items() if v}
-    miss = sorted(t for t, v in raw.items() if not v)
-    el = time.time() - t0
-
-    # 寫檔（逐隻一個 .webp）
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
-    import base64 as _b64
-    n_bytes = 0
-    for tk, b64 in got.items():
-        try:
-            data = _b64.b64decode(b64)
-            (CHARTS_DIR / f"{tk}.webp").write_bytes(data)
-            n_bytes += len(data)
-        except Exception:
-            miss.append(tk)
-    miss = sorted(set(miss))
-
-    # 清理唔再喺 universe 嘅舊圖
-    valid = set(got) - set(miss)
-    for old in CHARTS_DIR.glob("*.webp"):
-        if old.stem not in valid:
-            try:
-                old.unlink()
-            except Exception:
-                pass
-
-    print(f"      ✅ {len(got)}/{len(tickers)} 張  用咗 {el:.0f}s  "
-          f"{n_bytes / 1024 / 1024:.1f} MB", flush=True)
-    if miss:
-        print(f"      ⚠️ 抓唔到：{', '.join(miss[:12])}"
-              f"{' …' if len(miss) > 12 else ''}", flush=True)
-
-    # 係咪喺美股「盤前／開市／收市後早段」抓圖？Finviz 會畫一支未完成嘅今日蠟燭
+    CHARTS_DIR = OUT / "charts"
+    # 清走以前留落嘅 webp（唔再需要）
+    removed = 0
     try:
-        from zoneinfo import ZoneInfo
-        from datetime import datetime as _dt
-        _ny = _dt.now(ZoneInfo("America/New_York"))
-        _m = _ny.hour * 60 + _ny.minute
-        _live = _ny.weekday() < 5 and 240 <= _m < 965
+        for old in CHARTS_DIR.glob("*.webp"):
+            old.unlink()
+            removed += 1
     except Exception:  # noqa: BLE001
-        _live = False
+        pass
+    if removed:
+        print(f"      🧹 清走 {removed} 張舊 webp 圖（改用前端 SVG）", flush=True)
+
     return {
         "generated": hkt_now(),
-        "live": bool(_live),
-        "fmt": "webp",
+        "source": "inline-svg",
+        "live": False,
+        "asof": asof,
+        "fmt": "svg",
         "lossless": True,
         "size": [466, 219],
-        "count": len(valid),
-        "miss": miss,
-        "tickers": sorted(valid),
+        "count": 0,
+        "miss": [],
+        "tickers": [],
     }
 
 
@@ -598,19 +556,19 @@ def main() -> int:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8")
 
-    # ---- Finviz 官方圖（獨立檔案）
+    # ---- 日線圖（本地畫，獨立檔案）
     if args.no_charts:
-        print("      ⏭️  跳過 Finviz 圖", flush=True)
+        print("      ⏭️  跳過日線圖", flush=True)
     else:
         try:
-            manifest = _build_charts(payload_rows, workers=args.chart_workers)
+            manifest = _build_charts(payload_rows, workers=args.chart_workers, asof=asof)
             CHARTS_MANIFEST.write_text(
                 json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8")
             print(f"      ✅ charts/index.json  {manifest['count']} 張 "
                   f"→ docs/data/charts/", flush=True)
         except Exception as e:  # noqa: BLE001
-            print(f"      ⚠️ Finviz 圖失敗（唔影響主流程）：{e}", flush=True)
+            print(f"      ⚠️ 畫圖失敗（唔影響主流程）：{e}", flush=True)
 
     # index.json：可用日期清單
     dates = sorted((p.stem for p in HIST.glob("*.json")), reverse=True)

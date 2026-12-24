@@ -125,30 +125,21 @@ def _load_chart_meta() -> dict:
     try:
         d = json.loads(CHARTS_FILE.read_text(encoding="utf-8"))
         return {"generated": d.get("generated") or "", "live": bool(d.get("live")),
+                "asof": d.get("asof") or "", "source": d.get("source") or "finviz",
                 "count": d.get("count") or 0}
     except Exception:  # noqa: BLE001
-        return {"generated": "", "live": False, "count": 0}
+        return {"generated": "", "live": False, "asof": "", "source": "finviz", "count": 0}
 
 
 def _load_charts() -> set:
-    """讀 Finviz 官方圖 manifest，回傳有圖嘅 ticker 集合。
+    """走勢圖已改為**本地 SVG**（瀏覽器即場由 latest.json 嘅 ohlc 畫）。
 
-    圖本身係 docs/data/charts/{TICKER}.webp，前端用 <img src> 直接攞，
-    由瀏覽器自己 cache（比 base64 內嵌細 18 倍，且 git 可 delta 壓縮）。
+    以前用 Finviz 官方 webp：一來圖係即時圖（盤前／開市會多一支未完成蠟燭，
+    同評分唔同歲），二來 429 張圖每日重存要 5 MB 以上、一年幾 GB。
+    而家一張圖檔都唔使，K 線、均線、形態線全部由同一支 bar 計，永遠同 `asof` 同日。
     """
-    if not CHARTS_FILE.exists():
-        print(f"⚠️ 搵唔到 charts/index.json — 圖卡會用自繪 SVG")
-        return set()
-    try:
-        d = json.loads(CHARTS_FILE.read_text(encoding="utf-8"))
-        tk = set(d.get("tickers") or [])
-        print(f"✅ {len(tk)} 張 Finviz 官方圖 ({d.get('fmt', '?')}"
-              f"{' lossless' if d.get('lossless') else ''})"
-              + (f"，{len(d.get('miss') or [])} 張缺" if d.get("miss") else ""))
-        return tk
-    except Exception as e:  # noqa: BLE001
-        print(f"⚠️ charts/index.json 讀取失敗：{e}")
-        return set()
+    print("✅ 走勢圖＝本地 SVG（K 線＋SMA＋形態線，同數據同一日；唔再用圖檔）")
+    return set()
 
 
 def _chart_js() -> str:
@@ -344,6 +335,14 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
 -webkit-tap-highlight-color:transparent}
 .fvwrap:active .fvimg{opacity:.85}
+.fvsvg{background:#fff;border-radius:6px 6px 0 0;padding:2px 4px 0;overflow:hidden;
+  aspect-ratio:466/219;display:flex;align-items:center;justify-content:center}
+.fvsvg-hint{font-size:10px;color:#94a3b8;letter-spacing:.05em}
+.fvsvg svg{width:100%;height:auto;display:block}
+.fvpat{display:flex;flex-wrap:wrap;gap:7px;align-items:baseline;padding:3px 2px 0;
+  font-size:9.5px;color:#94a3b8;line-height:1.3}
+.fvpat>span:first-child{color:#cbd5e1;font-weight:700}
+.fvpat-k{opacity:.62;font-size:9px}
 .fvzoom{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;
 display:grid;place-items:center;background:rgba(15,23,42,.62);color:#fff;
 opacity:0;transition:opacity .16s;pointer-events:none;
@@ -926,13 +925,14 @@ window.usPanelHtml=usPanelHtml;
 
 
 const SCACHE=new Map();
-function sparkSvg(ohlc, big, wide){
+function sparkSvg(ohlc, big, wide, row){
   if(wide)big=true;   // wide = 同官方圖同一個比例
   if(!ohlc||!ohlc.c||ohlc.c.length<3)
     return '<span class="sp-empty">—</span>';
   const WD=wide?466:(big?240:92), HT=wide?219:(big?66:34);
   const MR=wide?50:0, PW=WD-MR;          // MR = 右側價格軸闊度
-  const k=(wide?'w':'')+WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length;
+  const _pk=(row&&row.patterns?row.patterns.join(','):'')+'|'+((row&&row.prof&&row.prof.poc)||'');
+  const k=(wide?'w':'')+WD+'|'+ohlc.c[0]+':'+ohlc.c[ohlc.c.length-1]+':'+ohlc.c.length+'|'+_pk;
   if(SCACHE.has(k))return SCACHE.get(k);
 
   // 大圖用最近 90 根（每根 ~2.6px，睇得清楚）；細圖用全部
@@ -981,6 +981,12 @@ function sparkSvg(ohlc, big, wide){
        (lc>=lastO?'#22c55e':'#ef4444')+'"/>';
     g+='<text x="'+(PW+6)+'" y="'+(+ly+4)+'" fill="#fff" font-size="10" font-weight="700" '+
        'font-family="ui-monospace,Menlo,monospace">'+fmt(lc)+'</text>';
+  }
+
+  // 形態線（三角／楔形／通道／雙底頂／頭肩／支持阻力）—— 同大圖同一套幾何
+  if(row&&typeof window.patOverlay==='function'){
+    const ov=window.patOverlay(ohlc,row,X,y,n,{top:padT,bot:HT-padB,labels:!!wide,fs:wide?9:8});
+    if(ov&&ov.svg)g+=ov.svg;
   }
 
   // K 線
@@ -1314,7 +1320,40 @@ function dragonPanel(r, HH){
     +'<span style="margin-left:auto;font-weight:800">今:'+(cur2||0).toFixed(1)+' · 均線 '+(curMa==null?'—':curMa.toFixed(1))+'</span></div>'
     +h+'</div>';
 }
+/* 437 張 SVG 一次過畫會食爆記憶體（尤其手機）→ 用 IntersectionObserver 逐張畫。
+   冇 IntersectionObserver（舊瀏覽器／jsdom）就全部即刻畫，功能唔會少。 */
+var __io=null;
+function lazyCharts(){
+  var host=$('#body'); if(!host)return;
+  var nodes=host.querySelectorAll('.fvsvg[data-lazy]');
+  if(!nodes.length)return;
+  var byTk={};
+  (window.__CARDS__||[]).forEach(function(r){ if(r&&r.ticker)byTk[r.ticker]=r; });
+  function fill(el){
+    var tk=el.getAttribute('data-lazy'), r=byTk[tk];
+    if(!r)return;
+    el.removeAttribute('data-lazy');
+    el.innerHTML=sparkSvg(r.ohlc,true,true,r);
+  }
+  if(typeof IntersectionObserver!=='function'){
+    for(var i=0;i<nodes.length;i++)fill(nodes[i]);
+    return;
+  }
+  if(__io)__io.disconnect();
+  __io=new IntersectionObserver(function(es){
+    for(var i=0;i<es.length;i++){ if(es[i].isIntersecting){ fill(es[i].target); __io.unobserve(es[i].target); } }
+  },{rootMargin:'400px 0px'});
+  for(var j=0;j<nodes.length;j++)__io.observe(nodes[j]);
+}
+function patCap(r){
+  if(typeof window.patTags!=='function')return '';
+  var t=window.patTags(r);
+  if(!t.length)return '';
+  return '<div class="fvpat">'+t.map(function(x){return '<span>'+x+'</span>';}).join('')+
+    '<span class="fvpat-k">\u85cd\uff1d\u8da8\u52e2\u7dda \u00b7 \u7dd1\uff1d\u652f\u6301 \u00b7 \u7d05\uff1d\u963b\u529b \u00b7 \u6a59\uff1d\u9838\u7dda</span></div>';
+}
 function drawCards(rows){
+  window.__CARDS__=rows;   // lazyCharts() 要用返同一批 row
   const t0=performance.now();
   let h='<div class="fvgrid">';
   for(const r of rows){
@@ -1334,34 +1373,23 @@ function drawCards(rows){
       (r.score==null?'<span class="fvsc" style="color:var(--faint)">'+(r.cash_like?'現金類':'—')+'</span>'
         :'<span class="fvsc" style="color:'+sc(r.score)+'">'+r.score.toFixed(0)+'</span>')+
     '</div>';
-    if(has){
-      h+='<div class="fvwrap" data-chart="'+tk+'" role="button" tabindex="0" '+
-         'aria-label="\u653e\u5927 '+tk+' \u5716\u8868">'+
-         '<img class="fvimg" loading="lazy" decoding="async" alt="'+tk+'" '+
-         'src="data/charts/'+encodeURIComponent(tk)+'.webp" '+
-         'width="466" height="219">'+
-         '<span class="fvzoom" aria-hidden="true">'+
-           '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '+
-           'stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/>'+
-           '<path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg></span>'+
-         '</div>'+
-         '<div class="fvmw">'+
-           '<div class="fvml"><span><i class="m"></i>MACD</span>'+
-           '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
-           '<span style="margin-left:auto">(12,26,9) \u00b7 \u6700\u5f8c 80 \u65e5</span></div>'+
-           macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
-         '</div>'+
-         tdxWrap(r);
-    }else{
-      // 冇抓到官方圖 → fallback 用自繪
-      h+='<div style="background:#fff;border-radius:6px;padding:4px">'+
-         sparkSvg(r.ohlc,true,true)+'</div>'+
-         '<div class="fvmw"><div class="fvml"><span><i class="m"></i>MACD</span>'+
-         '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span></div>'+
+    // 走勢圖：本地 SVG（同 latest.json 同一支 K 線）＋形態線，唔再用 Finviz 圖
+    h+='<div class="fvwrap" data-chart="'+tk+'" role="button" tabindex="0" '+
+       'aria-label="\u653e\u5927 '+tk+' \u5716\u8868">'+
+       '<div class="fvsvg" data-lazy="'+tk+'">'+
+         '<span class="fvsvg-hint">\u25b6 \u8d70\u52e2\u5716</span></div>'+
+       '<span class="fvzoom" aria-hidden="true">'+
+         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '+
+         'stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/>'+
+         '<path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg></span>'+
+       '</div>'+ patCap(r)+
+       '<div class="fvmw">'+
+         '<div class="fvml"><span><i class="m"></i>MACD</span>'+
+         '<span><i class="s"></i>Signal</span><span><i class="h"></i>Histogram</span>'+
+         '<span style="margin-left:auto">(12,26,9) \u00b7 \u6700\u5f8c 80 \u65e5</span></div>'+
          macdPanel(r.ohlc&&r.ohlc.m, r.ohlc&&r.ohlc.sg, r.ohlc&&r.ohlc.mh, r.ohlc&&r.ohlc.t, 88)+
-         '</div>'+
-         tdxWrap(r);
-    }
+       '</div>'+
+       tdxWrap(r);
     // AI 分析（圖表下便）
     h+=usPanelHtml(r);
     // 大資金（龍頭之神）
@@ -1445,10 +1473,11 @@ function drawCards(rows){
   h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+NSTOCK+
      ' \u96bb'+(NIDX?'\uff08\uff0b'+NIDX+' \u677f\u584a\u6307\u6578\uff09':'')+
      ' \u00b7 '+Math.round(performance.now()-t0)+' ms'+
-     (CHARTS.size?' \u00b7 Finviz \u5b98\u65b9\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
+     ' \u00b7 \u672c\u5730 SVG \u8d70\u52e2\u5716'+
      '</div>';
   $('#body').innerHTML=h;
   $('#body').classList.add('cards');
+  lazyCharts();
   document.querySelectorAll('#body .fvwrap').forEach(w=>{
     var go=function(ev){ev.stopPropagation();
       if(typeof openFinviz==='function')openFinviz(w.dataset.chart);};
@@ -1499,7 +1528,7 @@ function draw(){
       '<td>'+money(r.price)+'</td>'+
       '<td class="'+cls(r.change_pct)+'">'+pct(r.change_pct)+'</td>'+
       '<td class="ch-col"><div class="chwrap" data-chart="'+(r.ticker||'')+'" title="撳一下睇完整 K 線圖">'+
-      sparkSvg(r.ohlc,true)+'<span class="ch-zoom">\u2922</span></div></td>'+
+      sparkSvg(r.ohlc,true,false,r)+'<span class="ch-zoom">\u2922</span></div></td>'+
       '<td><span class="pc '+pcls+'">'+pc+'</span></td>'+
       '<td><span class="rs"><span class="rs-n rs-'+lvl+'">'+rs+'/8</span>'+
       (wd?'<b class="rs-w">W'+w+'</b>':'')+'</span></td>'+
@@ -1614,8 +1643,10 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     (DATA.intraday?('<br>'+DATA.intraday):'')+
     '<br>⏱ 價位＝即時（每 10 分鐘由 GitHub Actions 抓一次，實際延遲約 5–20 分鐘）；'
     '評分／形態／52 週高低＝以 '+(DATA.asof||DATA.date)+' 收市數據計（盤中唔重算，避免分數跳來跳去）'+ 
-    '<br>走勢圖＝Finviz 官方日線圖，最後抓取：'+(window.__CHARTMETA__&&window.__CHARTMETA__.generated||'—')+
-    (window.__CHARTMETA__&&window.__CHARTMETA__.live?'（**盤中截圖，最後一支蠟燭未收市**）':'（已收市）')+    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
+    '<br>走勢圖＝本地用同一份日線數據畫（K 線＋SMA20/50/200＋形態線：三角形／楔形／通道／雙底頂／頭肩／水平支持阻力）'+
+    '，最後一支 K 線＝評分基準日 '+(window.__CHARTMETA__&&window.__CHARTMETA__.asof||DATA.asof||DATA.date)+
+    '（同股價、評分完全同歲，唔會圖新數舊）'+
+    '<br>自動更新：每日香港時間約 06:17 起（美股收市後）'+
     '<br><a href="../pattern_scan_report.html">\u2190 睇\u539f\u6709\u8a73\u7d30\u5f62\u614b\u5831\u544a\uff08\u542b\u8d70\u52e2\u5716\uff09</a>'+
     '<br><a href="../index.html">\u2190 \u8fd4\u4e3b\u9801</a>';
 })();
@@ -1779,7 +1810,7 @@ def build():
         '<button data-v="table">\u8868\u683c</button></div>\n'
         '    </div>\n'
         '    <div class="chart-hint">▶ 撳卡片或走勢圖睇大圖（表格模式下滑鼠移上走勢圖會放大）'
-        + ('　·　卡片圖由 Finviz 提供，可能包含盤前／盤後價；股價同評分按收市價計' if charts else '')
+        + ('　·　卡片圖本地用日線畫，最後一支 K 線＝評分基準日（有形態線）' if charts else '')
         + '</div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
