@@ -191,6 +191,11 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
 -webkit-tap-highlight-color:transparent}
 .fvwrap:active .fvimg{opacity:.85}
+.patlvl{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.patlvl button{background:none;border:0;color:var(--faint);font:inherit;font-size:11px;font-weight:700;
+  padding:3px 9px;cursor:pointer}
+.patlvl button.on{background:rgba(91,141,239,.18);color:#3b82f6}
+.patlvl button+button{border-left:1px solid var(--line)}
 .fvsvg{background:#fff;border-radius:6px 6px 0 0;padding:2px 4px 0;overflow:hidden;
   aspect-ratio:466/219;display:flex;align-items:center;justify-content:center}
 .fvsvg-hint{font-size:10px;color:#94a3b8;letter-spacing:.05em}
@@ -639,6 +644,7 @@ font-size:11px;line-height:1.55;color:var(--muted,#8a94a6)}
   <div class="stats" id="stats"></div>
   <div class="card">
     <div class="filters">
+      <span class="patlvl" title="走勢圖形態線：主要＝只畫最重要幾條（清晰）；全部＝畫晒所有偵測到嘅線"><button data-patlvl="main" class="on">形態：主要</button><button data-patlvl="all">全部</button><button data-patlvl="none">冇</button></span>
       <button class="chip on" data-f="10p">10+ 形態</button>
       <button class="chip" data-f="all">全部</button>
       <button class="chip" data-f="stock">股票</button>
@@ -1533,11 +1539,13 @@ function tdxPanel(o, H) {
     var C = ohlc.c, H = ohlc.h || C, Lo = ohlc.l || C;
     var L = C.length, off = Math.max(0, L - n), m = L - off;
     if (m < 20) return none;
+    if ((opts.level || '') === 'none') return none;   // 用戶揀「唔畫形態線」
     var info = patInfo(row);
     var top = opts.top == null ? -1e9 : opts.top;
     var bot = opts.bot == null ? 1e9 : opts.bot;
     var fs = opts.fs || 10, showLabel = !!opts.labels;
     var labelsOnly = !!opts.labelsOnly;
+    var MAIN = (opts.level || 'all') === 'main';   // 卡片用「主要」：少啲線、唔會癡埋
     var tags = patTags(row);
     var prof = (row && row.prof) || {};
     var poc = prof.poc || null;
@@ -1566,18 +1574,62 @@ function tdxPanel(o, H) {
       s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (r || 3) +
            '" fill="' + col + '"/>';
     }
-    function text(x, y, str, col, anchor) {
+    /* 標籤唔即刻畫：收集起，最後統一排位（避免疊住／疊住現價籤／疊住圖例） */
+    var labs = [];
+    function text(x, y, str, col, anchor, pri) {
       if (!showLabel || y == null) return;
-      var _an = anchor || 'start';
-      var _tw = String(str).length * fs * 0.62 + 8;
-      var _bx = _an === 'end' ? (x - 4 - _tw) : (x - 4);
-      s += '<rect x="' + _bx.toFixed(1) + '" y="' + (y - 3 - fs * 0.86).toFixed(1) +
-           '" width="' + _tw.toFixed(1) + '" height="' + (fs * 1.22).toFixed(1) +
-           '" rx="3" fill="#fff" opacity=".82"/>';
-      s += '<text x="' + (x - 4).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" fill="' + col +
-           '" stroke="#fff" stroke-width="2.2" paint-order="stroke" font-size="' + fs +
-           '" font-weight="700" font-family="ui-monospace,Menlo,monospace" text-anchor="' +
-           _an + '">' + str + '</text>';
+      labs.push({ x: x, y: y, str: String(str), col: col,
+                  an: anchor || 'start', pri: pri == null ? 2 : pri });
+    }
+    function renderLabels() {
+      if (!showLabel || !labs.length) return;
+      var fh = fs * 1.22;
+      var occ = [];
+      // 圖例（左上 SMA 20/50/200）同右邊黃色現價籤：先佔位，標籤唔會壓上去
+      if (opts.legendBand && opts.legendBand.x1) {
+        occ.push({ x0: -1e6, x1: opts.legendBand.x1, y0: top - 1e6, y1: top + fs * 4.2 });
+      }
+      if (opts.tagY != null) {
+        occ.push({ x0: X(m - 1) - 92, x1: 1e6, y0: opts.tagY - fs * 1.3, y1: opts.tagY + fs * 1.3 });
+      }
+      labs.sort(function (a, b) { return b.pri - a.pri; });
+      for (var i2 = 0; i2 < labs.length; i2++) {
+        var L = labs[i2];
+        var w = L.str.length * fs * 0.62 + 8;
+        var bx = L.an === 'end' ? (L.x - 4 - w) : (L.x - 4);
+        var done = false;
+        var xo = L.an === 'end' ? [0, 60, 120, 190] : [0, -50, -110, -180];
+        var yo = [0, -1, 1, -2, 2, -3, 3, -4, 4];
+        for (var xi = 0; xi < xo.length && !done; xi++) {
+          for (var yi = 0; yi < yo.length && !done; yi++) {
+            var xx = L.x + xo[xi];
+            var yy = L.y + yo[yi] * (fh + 2);
+            var bxx = L.an === 'end' ? (xx - 4 - w) : (xx - 4);
+            var b0 = yy - 3 - fs * 0.86;
+            if (b0 < top + 1 || b0 + fh > bot - 1) continue;
+            if (bxx < 2 || bxx + w > X(m - 1) - 2) continue;
+            var box = { x0: bxx, x1: bxx + w, y0: b0, y1: b0 + fh };
+            var hit = false;
+            for (var z2 = 0; z2 < occ.length; z2++) {
+              var o2 = occ[z2];
+              if (!(box.x1 < o2.x0 - 2 || box.x0 > o2.x1 + 2 ||
+                    box.y1 < o2.y0 - 2 || box.y0 > o2.y1 + 2)) { hit = true; break; }
+            }
+            if (hit) continue;
+            occ.push(box);
+            s += '<rect x="' + bxx.toFixed(1) + '" y="' + b0.toFixed(1) + '" width="' + w.toFixed(1) +
+                 '" height="' + fh.toFixed(1) + '" rx="3" fill="#fff" opacity=".85"/>';
+            s += '<text x="' + (xx - 4).toFixed(1) + '" y="' + (yy - 3).toFixed(1) + '" fill="' + L.col +
+                 '" stroke="#fff" stroke-width="2.2" paint-order="stroke" font-size="' + fs +
+                 '" font-weight="700" font-family="ui-monospace,Menlo,monospace" text-anchor="' +
+                 L.an + '">' + L.str + '</text>';
+            done = true;
+          }
+        }
+        if (!done) {   // 真係冇位就唔畫（寧願少一個標籤，好過一團糟）
+          continue;
+        }
+      }
     }
 
     /* ---- 樞紐（fractal，k=3） ---- */
@@ -1611,7 +1663,7 @@ function tdxPanel(o, H) {
     /* ---- 1. 趨勢線（三角／楔形／通道／旗形）：主一組 + 長窗一組 ---- */
     if (info.lin.length) {
       var sets = [{ hi: ph.slice(-4), lo: pl.slice(-4), col: '#1d4ed8', w: 1.6, op: .95, lab: info.lin[0] }];
-      if (info.lin.length > 1) {
+      if (info.lin.length > 1 && !MAIN) {
         sets.push({ hi: ph.slice(-8), lo: pl.slice(-8), col: '#7a9bf5', w: 1.2, op: .8, lab: info.lin[1] });
       }
       sets.forEach(function (st, si) {
@@ -1620,7 +1672,7 @@ function tdxPanel(o, H) {
           line(X(st.hi[0]), cy(fh.m * st.hi[0] + fh.b), X(m - 1), cy(fh.m * (m - 1) + fh.b),
                st.col, st.w, null, st.op);
           if (si === 0) text(X(m - 1), cy(fh.m * (m - 1) + fh.b) - fs * 0.6,
-                             '\u25b2 ' + st.lab, st.col, 'end');
+                             '\u25b2 ' + st.lab, st.col, 'end', 9);
         }
         if (fl) {
           line(X(st.lo[0]), cy(fl.m * st.lo[0] + fl.b), X(m - 1), cy(fl.m * (m - 1) + fl.b),
@@ -1638,7 +1690,7 @@ function tdxPanel(o, H) {
         shape('<rect x="' + X(bx0).toFixed(1) + '" y="' + yb0.toFixed(1) + '" width="' +
               (X(m - 1) - X(bx0)).toFixed(1) + '" height="' + (yb1 - yb0).toFixed(1) +
               '" fill="#64748b" opacity=".055" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>');
-        text(X(bx0) + 4, yb0 - 2, '\u25ad ' + info.box[0], '#64748b', 'start');
+        text(X(bx0) + 4, yb0 - 2, '\u25ad ' + info.box[0], '#64748b', 'start', 3);
       }
     }
 
@@ -1653,10 +1705,10 @@ function tdxPanel(o, H) {
             X(m - 1).toFixed(1) + ' ' + yR.toFixed(1) + '" fill="none" stroke="' + col +
             '" stroke-width="1.5"' + (dashed ? ' stroke-dasharray="6 4"' : '') +
             ' opacity=".9"/>');
-      // 杯口邊線（左右兩邊較高者）
+      // 只喺杯口短畫一段（唔再拉全幅，避免同阻力線撈亂）
       var rim = Math.min(yL, yR);
-      line(X(w0), rim, X(m - 1), rim, col, 1, '5 4', .8);
-      text(X(w0) + 4, rim - 2, label, col, 'start');
+      line(X(w0), rim, X(w0 + Math.max(4, Math.round((m - 1 - w0) * 0.18))), rim, col, 1, '5 4', .8);
+      text(X(w0) + 6, rim - 4, label, col, 'start', 6);
     }
     if (info.cup.length) arcDraw('#0891b2', '\u25b2 ' + info.cup[0], false);
     else if (info.rnd.length) arcDraw('#0891b2', '\u25b2 ' + info.rnd[0], true);
@@ -1676,7 +1728,7 @@ function tdxPanel(o, H) {
           }
         }
       }
-      pairs = pairs.slice(-2);
+      pairs = pairs.slice(-(MAIN ? 1 : 2));
       pairs.forEach(function (p) {
         line(X(p.a), cy(p.va), X(p.b), cy(p.vb), '#f59e0b', 1.5, null, .95);
         dot(X(p.a), cy(p.va), '#f59e0b'); dot(X(p.b), cy(p.vb), '#f59e0b');
@@ -1686,7 +1738,7 @@ function tdxPanel(o, H) {
           if (isBottom ? zz > nl : zz < nl) nl = zz;
         }
         line(X(p.a), cy(nl), X(m - 1), cy(nl), '#f59e0b', 1, '3 3', .8);
-        text(X(p.a) + 3, cy(nl), 'neckline ' + nf2(nl), '#f59e0b', 'start');
+        text(X(p.a) + 3, cy(nl), 'neckline ' + nf2(nl), '#f59e0b', 'start', 7);
       });
       if (!pairs.length) {
         // 冇配對就用最近兩個樞紐畫（舊行為，唔會完全冇線）
@@ -1715,14 +1767,14 @@ function tdxPanel(o, H) {
           trips.push({ p1: piv2[t0], p2: piv2[t1], p3: piv2[t2], v1: v0, v2: vm, v3: v2 });
         }
       }
-      trips.slice(-2).forEach(function (tt) {
+      trips.slice(-(MAIN ? 1 : 2)).forEach(function (tt) {
         [tt.p1, tt.p2, tt.p3].forEach(function (qq, idx2) {
           var vv = idx2 === 1 ? tt.v2 : (idx2 === 0 ? tt.v1 : tt.v3);
           dot(X(qq), cy(vv), '#8b5cf6', 2.8);
         });
         var nl2 = (tt.v1 + tt.v3) / 2;
         line(X(tt.p1), cy(nl2), X(m - 1), cy(nl2), '#8b5cf6', 1, '3 3', .85);
-        text(X(tt.p1) + 3, cy(nl2) + fs * 1.1, (inv ? '\u25b2 Inverse H&S' : '\u25bd H&S'), '#8b5cf6', 'start');
+        text(X(tt.p1) + 3, cy(nl2) + fs * 1.1, (inv ? '\u25b2 Inverse H&S' : '\u25bd H&S'), '#8b5cf6', 'start', 7);
       });
     }
 
@@ -1744,24 +1796,25 @@ function tdxPanel(o, H) {
     }
     if (info.lev.length) {
       var supL = clusters(pl, false).filter(function (c) { return c.v < price * 0.998; })
-        .sort(function (a2, b2) { return b2.v - a2.v; }).slice(0, 2);
+        .sort(function (a2, b2) { return b2.v - a2.v; }).slice(0, MAIN ? 1 : 2);
       var resL = clusters(ph, true).filter(function (c) { return c.v > price * 1.002; })
-        .sort(function (a2, b2) { return a2.v - b2.v; }).slice(0, 2);
+        .sort(function (a2, b2) { return a2.v - b2.v; }).slice(0, MAIN ? 1 : 2);
       if (!supL.length && prof.val) supL = [{ v: prof.val, n: 2, first: 0 }];
       if (!resL.length && prof.vah) resL = [{ v: prof.vah, n: 2, first: 0 }];
       supL.forEach(function (c, ci2) {
         line(X(0), cy(c.v), X(m - 1), cy(c.v), '#0e9f6e', 1.1, '5 4', .9);
-        text(X(m - 1), cy(c.v), 'S' + (ci2 + 1) + ' ' + nf2(c.v), '#0e9f6e', 'end');
+        text(X(m - 1), cy(c.v), 'S' + (ci2 + 1) + ' ' + nf2(c.v), '#0e9f6e', 'end', 5);
       });
       resL.forEach(function (c, ci3) {
         line(X(0), cy(c.v), X(m - 1), cy(c.v), '#e11d48', 1.1, '5 4', .9);
-        text(X(m - 1), cy(c.v), 'R' + (ci3 + 1) + ' ' + nf2(c.v), '#e11d48', 'end');
+        text(X(m - 1), cy(c.v), 'R' + (ci3 + 1) + ' ' + nf2(c.v), '#e11d48', 'end', 5);
       });
     } else if (poc) {
       line(X(0), cy(poc), X(m - 1), cy(poc), '#94a3b8', 0.9, '2 3', .85);
-      text(X(m - 1), cy(poc), 'POC ' + nf2(poc), '#64748b', 'end');
+      text(X(m - 1), cy(poc), 'POC ' + nf2(poc), '#64748b', 'end', 4);
     }
 
+    renderLabels();
     return { svg: s ? '<g class="patline">' + s + '</g>' : '', tags: tags };
   }
 
@@ -2293,7 +2346,8 @@ function finvizSvg(ohlc,row,wide){
     if(a>0&&b>0&&(b/a>3||a/b>3)){ if(nAll-j>=15) from=j; break; }
   }
   const n=nAll-from;
-  const key='fv2|'+W+'|'+tk+'|'+C[0]+':'+C[nAll-1]+':'+n+'|'+(liveP||'')+'|'+
+  const PLVL = WF ? 'all' : (window.__PATLVL__||'main');
+  const key='fv2|'+W+'|'+tk+'|'+C[0]+':'+C[nAll-1]+':'+n+'|'+(liveP||'')+'|'+PLVL+'|'+
             ((row&&row.patterns?row.patterns.join(','):''));
   if(SCACHE.has(key))return SCACHE.get(key);
 
@@ -2325,8 +2379,9 @@ function finvizSvg(ohlc,row,wide){
   g+='<line x1="'+PX1+'" y1="'+PY0+'" x2="'+PX1+'" y2="'+PY1+'" stroke="#e6e9ef" stroke-width="1"/>';
 
   /* ---- 形態線（畫喺 K 線下面）---- */
+  const POPTS = {top:PY0, bot:PY1, fs:FS+1, level:PLVL, tagY:null};
   if(row&&typeof window.patOverlay==='function'){
-    const ov=window.patOverlay(ohlc,row,X,y,n,{top:PY0,bot:PY1,labels:false,fs:FS+1});
+    const ov=window.patOverlay(ohlc,row,X,y,n,Object.assign({},POPTS,{labels:false}));
     if(ov&&ov.svg)g+=ov.svg;
   }
 
@@ -2440,7 +2495,8 @@ function finvizSvg(ohlc,row,wide){
 
   /* ---- 最後：形態文字（S/R、頸線、POC）畫喺最上層 ---- */
   if(row&&typeof window.patOverlay==='function'){
-    const ov2=window.patOverlay(ohlc,row,X,y,n,{top:PY0,bot:PY1,labels:true,labelsOnly:true,fs:FS+1});
+    const ov2=window.patOverlay(ohlc,row,X,y,n,Object.assign({},POPTS,
+      {labels:true, labelsOnly:true, tagY:ly, legendBand:{x1:PX0+FS*13}}));
     if(ov2&&ov2.svg)g+=ov2.svg;
   }
 
@@ -3101,6 +3157,17 @@ document.querySelectorAll('.viewtog button').forEach(b=>{
     localStorage.setItem('ss_view',VIEW);
     if(VIEW!=='cards')$('#body').classList.remove('cards');
     draw();
+  };
+});
+/* 形態線密度：主要／全部／冇（記住選擇） */
+window.__PATLVL__=localStorage.getItem('ss_patlvl')||'main';
+document.querySelectorAll('.patlvl button').forEach(function(b){
+  b.classList.toggle('on', b.dataset.patlvl===window.__PATLVL__);
+  b.onclick=function(){
+    window.__PATLVL__=b.dataset.patlvl;
+    localStorage.setItem('ss_patlvl',window.__PATLVL__);
+    document.querySelectorAll('.patlvl button').forEach(function(x){x.classList.toggle('on',x===b);});
+    draw(); if(typeof lazyCharts==='function') lazyCharts();
   };
 });
 let qt;
