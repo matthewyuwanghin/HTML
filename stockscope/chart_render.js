@@ -897,15 +897,50 @@
 
   /* 大圖：Finviz 版面日線圖（比例 932:438＝2.128:1，同 Finviz 官方圖一樣）
      ＋ 下面補 MACD／大資金指標條。冇 finvizSvg 就用返舊 fullChart。 */
+  /* ===== 圖表範圍（大圖放大）：1M / 3M / 6M / 全部 ===== */
+  var MRANGE = [{ b: 22, t: '1M' }, { b: 63, t: '3M' }, { b: 126, t: '6M' }, { b: 0, t: '\u5168\u90e8' }];
+  function mBars() {
+    var v = parseInt(localStorage.getItem('ss_mbars') || '', 10);
+    return isFinite(v) ? v : 63;                 // 預設 3 個月：K 線夠粗睇得清
+  }
+  function mSetBars(b) {
+    localStorage.setItem('ss_mbars', String(b));
+    var tk = (document.getElementById('ctk') || {}).textContent;
+    var fn = window.__CHART_FN__;
+    if (tk && typeof fn === 'function') fn(tk);
+  }
+  function sliceOhlc(o, bars) {
+    if (!o || !o.c || !bars || bars >= o.c.length) return o;
+    var cut = o.c.length - bars, out = {};
+    Object.keys(o).forEach(function (k) {
+      var a = o[k];
+      out[k] = (a && a.length) ? a.slice(cut) : a;
+    });
+    return out;
+  }
+  function rangeBar() {
+    var cur = mBars();
+    var h = '<div class="mrange"><span class="lb">\u7bc4\u570d</span>';
+    MRANGE.forEach(function (o) {
+      var on = (o.b === cur) || (o.b === 0 && cur === 0);
+      h += '<button class="' + (on ? 'on' : '') + '" onclick="mSetBars(' + o.b + ')">' + o.t + '</button>';
+    });
+    return h + '<span class="hint">\u8d8a\u77ed\u7bc4\u570d\u3001K \u7dda\u8d8a\u7c97</span></div>';
+  }
+
   function mainChart(r, avail) {
+    var _bars = mBars();
+    var _o = sliceOhlc(r.ohlcLive || r.ohlc, _bars);
     if (typeof window.finvizSvg === 'function') {
-      var s1 = window.finvizSvg(r.ohlcLive || r.ohlc, r, true);   // 大圖用 3:1（同 Finviz 大圖比例）
-      return s1 + indicatorStrip(r.ohlcLive || r.ohlc, { w: avail });
+      // 大圖用 3:1（同 Finviz 大圖比例）；_bars 控制畫幾多根 K 線（放大效果）
+      var s1 = window.finvizSvg(_o, r, true, _bars);
+      return rangeBar() + s1 + indicatorStrip(_o, { w: avail });
     }
-    return fullChart(r.ohlcLive || r.ohlc, { w: avail, row: r });
+    return rangeBar() + fullChart(_o, { w: avail, row: r });
   }
 
   function openFinviz(ticker) {
+    window.__CHART_FN__ = openFinviz;
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
     var panel = document.getElementById('chart-panel');
@@ -947,6 +982,7 @@
   }
 
   function openChart(ticker) {
+    window.__CHART_FN__ = openChart;
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
     var panel = document.getElementById('chart-panel');
@@ -1035,6 +1071,7 @@
   /* 導出 */
   window.fullChart = fullChart;
   window.openChart = openChart;
+  window.mSetBars = mSetBars;
   window.openFinviz = openFinviz;
   window.indicatorStrip = indicatorStrip;
   window.closeChart = closeChart;
