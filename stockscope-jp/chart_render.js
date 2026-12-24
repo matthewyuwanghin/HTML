@@ -253,8 +253,11 @@
         '" stroke-linecap="round" stroke-linejoin="round"/>';
       return out;
     }
-    g += dashLine(MA20, C_MA20, 'MA20', '7 4');
-    g += dashLine(MA50, C_MA50, 'MA50', '7 4');
+    // 均線預設關（同美股站一致：個圖清爽啲）；window.__SMA__ 開返就畫
+    if (window.__SMA__) {
+      g += dashLine(MA20, C_MA20, 'MA20', '7 4');
+      g += dashLine(MA50, C_MA50, 'MA50', '7 4');
+    }
 
     /* ---- MACD 線 ---- */
     function solidLine(arr, color, w) {

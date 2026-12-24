@@ -377,8 +377,11 @@
         '" stroke-linecap="round" stroke-linejoin="round"/>';
       return out;
     }
-    g += dashLine(MA20, C_MA20, 'MA20', '7 4');
-    g += dashLine(MA50, C_MA50, 'MA50', '7 4');
+    // 均線預設關（用戶嫌亂）；window.__SMA__ 開返先畫
+    if (window.__SMA__) {
+      g += dashLine(MA20, C_MA20, 'MA20', '7 4');
+      g += dashLine(MA50, C_MA50, 'MA50', '7 4');
+    }
 
     /* ---- MACD 線 ---- */
     function solidLine(arr, color, w) {
