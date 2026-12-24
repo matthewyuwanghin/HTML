@@ -220,8 +220,9 @@ def render_chart_webp(ticker: str, ohlc: dict, row: dict | None = None,
                     neckline = float(np.min(l[a:b + 1])) if not bottom else float(np.max(h[a:b + 1]))
                     ax.plot([a, n_show], [neckline, neckline], color=C_NECK, linewidth=0.9,
                             linestyle=":", alpha=0.85, zorder=2)
-                    ax.text(n_show * 0.02, neckline, " neckline", color=C_NECK, fontsize=9,
-                            va="bottom", ha="left", zorder=6)
+                    ax.text(n_show * 0.985, neckline, "neckline ", color=C_NECK, fontsize=9,
+                            va="bottom", ha="right", zorder=6,
+                            bbox=dict(facecolor="white", alpha=0.7, edgecolor="none", pad=1))
                     legend_bits.append("▲ Double " + ("Bottom" if bottom else "Top"))
 
         # 頭肩頂／頭肩底：三個樞紐 + 頸線
