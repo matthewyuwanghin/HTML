@@ -335,6 +335,11 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvwrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px 6px 0 0;
 -webkit-tap-highlight-color:transparent}
 .fvwrap:active .fvimg{opacity:.85}
+.patlvl{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.patlvl button{background:none;border:0;color:var(--faint);font:inherit;font-size:11px;font-weight:700;
+  padding:3px 9px;cursor:pointer}
+.patlvl button.on{background:rgba(91,141,239,.18);color:#3b82f6}
+.patlvl button+button{border-left:1px solid var(--line)}
 .fvsvg{background:#fff;border-radius:6px 6px 0 0;padding:2px 4px 0;overflow:hidden;
   aspect-ratio:466/219;display:flex;align-items:center;justify-content:center}
 .fvsvg-hint{font-size:10px;color:#94a3b8;letter-spacing:.05em}
@@ -980,7 +985,8 @@ function finvizSvg(ohlc,row,wide){
     if(a>0&&b>0&&(b/a>3||a/b>3)){ if(nAll-j>=15) from=j; break; }
   }
   const n=nAll-from;
-  const key='fv2|'+W+'|'+tk+'|'+C[0]+':'+C[nAll-1]+':'+n+'|'+(liveP||'')+'|'+
+  const PLVL = WF ? 'all' : (window.__PATLVL__||'main');
+  const key='fv2|'+W+'|'+tk+'|'+C[0]+':'+C[nAll-1]+':'+n+'|'+(liveP||'')+'|'+PLVL+'|'+
             ((row&&row.patterns?row.patterns.join(','):''));
   if(SCACHE.has(key))return SCACHE.get(key);
 
@@ -1012,8 +1018,9 @@ function finvizSvg(ohlc,row,wide){
   g+='<line x1="'+PX1+'" y1="'+PY0+'" x2="'+PX1+'" y2="'+PY1+'" stroke="#e6e9ef" stroke-width="1"/>';
 
   /* ---- 形態線（畫喺 K 線下面）---- */
+  const POPTS = {top:PY0, bot:PY1, fs:FS+1, level:PLVL, tagY:null};
   if(row&&typeof window.patOverlay==='function'){
-    const ov=window.patOverlay(ohlc,row,X,y,n,{top:PY0,bot:PY1,labels:false,fs:FS+1});
+    const ov=window.patOverlay(ohlc,row,X,y,n,Object.assign({},POPTS,{labels:false}));
     if(ov&&ov.svg)g+=ov.svg;
   }
 
@@ -1127,7 +1134,8 @@ function finvizSvg(ohlc,row,wide){
 
   /* ---- 最後：形態文字（S/R、頸線、POC）畫喺最上層 ---- */
   if(row&&typeof window.patOverlay==='function'){
-    const ov2=window.patOverlay(ohlc,row,X,y,n,{top:PY0,bot:PY1,labels:true,labelsOnly:true,fs:FS+1});
+    const ov2=window.patOverlay(ohlc,row,X,y,n,Object.assign({},POPTS,
+      {labels:true, labelsOnly:true, tagY:ly, legendBand:{x1:PX0+FS*13}}));
     if(ov2&&ov2.svg)g+=ov2.svg;
   }
 
@@ -1790,6 +1798,17 @@ document.querySelectorAll('.viewtog button').forEach(b=>{
     draw();
   };
 });
+/* 形態線密度：主要／全部／冇（記住選擇） */
+window.__PATLVL__=localStorage.getItem('ss_patlvl')||'main';
+document.querySelectorAll('.patlvl button').forEach(function(b){
+  b.classList.toggle('on', b.dataset.patlvl===window.__PATLVL__);
+  b.onclick=function(){
+    window.__PATLVL__=b.dataset.patlvl;
+    localStorage.setItem('ss_patlvl',window.__PATLVL__);
+    document.querySelectorAll('.patlvl button').forEach(function(x){x.classList.toggle('on',x===b);});
+    draw(); if(typeof lazyCharts==='function') lazyCharts();
+  };
+});
 let qt;
 if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();draw()},180)};
 (function init(){
@@ -2092,6 +2111,10 @@ def build():
         '  <div class="stats" id="stats"></div>\n'
         '  <div class="card">\n'
         '    <div class="filters">\n'
+        '      <span class="patlvl" title="走勢圖形態線：主要＝只畫最重要幾條（清晰）；全部＝畫晒所有偵測到嘅線">'
+        '<button data-patlvl="main" class="on">形態：主要</button>'
+        '<button data-patlvl="all">全部</button>'
+        '<button data-patlvl="none">冇</button></span>\n'
         '      <button class="chip on" data-f="10p">10+ 形態</button>\n'
         '      <button class="chip" data-f="all">\u5168\u90e8</button>\n'
         '      <button class="chip" data-f="stock">股票</button>\n'
