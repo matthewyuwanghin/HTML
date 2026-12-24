@@ -763,7 +763,7 @@
      ＋ 下面補 MACD／大資金指標條。冇 finvizSvg 就用返舊 fullChart。 */
   function mainChart(r, avail) {
     if (typeof window.finvizSvg === 'function') {
-      var s1 = window.finvizSvg(r.ohlc, r);
+      var s1 = window.finvizSvg(r.ohlc, r, true);   // 大圖用 3:1（同 Finviz 大圖比例）
       return s1 + indicatorStrip(r.ohlc, { w: avail });
     }
     return fullChart(r.ohlc, { w: avail, row: r });
