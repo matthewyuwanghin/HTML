@@ -95,10 +95,31 @@ def build(data_dir: Path, market: str) -> dict:
             miss += 1
             continue
 
+        # 新 K 線要用「報價真正嘅交易日」（q.d）；冇就靠 +1 日估
         nxt = df0.index[-1] + pd.Timedelta(days=1)
-        new_row = pd.DataFrame({"Open": [d_o], "High": [d_h], "Low": [d_l],
-                                "Close": [p], "Volume": [d_v]}, index=[nxt])
-        df = pd.concat([df0, new_row])
+        qd = q.get("d")
+        if qd:
+            try:
+                _qd = pd.Timestamp(str(qd))
+                if _qd > df0.index[-1]:
+                    nxt = _qd
+                elif _qd == df0.index[-1].normalize():
+                    # 日線已經有呢一日 → 唔好再加一根重複 K 線（只更新最後一根）
+                    nxt = None
+            except Exception:                        # noqa: BLE001
+                pass
+        if nxt is None:
+            df = df0.copy()
+            _li = df.index[-1]
+            df.loc[_li, "Close"] = p
+            df.loc[_li, "High"] = max(float(df.loc[_li, "High"]), p, d_h)
+            df.loc[_li, "Low"] = min(float(df.loc[_li, "Low"]), p, d_l)
+            if d_v:
+                df.loc[_li, "Volume"] = d_v
+        else:
+            new_row = pd.DataFrame({"Open": [d_o], "High": [d_h], "Low": [d_l],
+                                    "Close": [p], "Volume": [d_v]}, index=[nxt])
+            df = pd.concat([df0, new_row])
         try:
             tech = analyze_technical(df, {})
         except Exception as e:                   # noqa: BLE001
@@ -135,6 +156,7 @@ def build(data_dir: Path, market: str) -> dict:
                 last = {
                     "o": oh["o"][-1], "h": oh["h"][-1], "l": oh["l"][-1], "c": oh["c"][-1],
                     "v": oh["v"][-1], "t": oh["t"][-1],
+
                     "s20": oh["s20"][-1] if oh["s20"][-1] is not None else (r["ohlc"].get("s20") or [None])[-1],
                     "s50": oh["s50"][-1] if oh["s50"][-1] is not None else (r["ohlc"].get("s50") or [None])[-1],
                     "s200": oh["s200"][-1] if oh["s200"][-1] is not None else (r["ohlc"].get("s200") or [None])[-1],
@@ -142,7 +164,9 @@ def build(data_dir: Path, market: str) -> dict:
                     "tb": (tb.get("tb") or [None])[-1],
                 }
         except Exception:                        # noqa: BLE001
-            last = {"o": d_o, "h": d_h, "l": d_l, "c": p, "v": d_v, "t": str(nxt.date())}
+            _t = (nxt if nxt is not None else df0.index[-1])
+            last = {"o": d_o, "h": d_h, "l": d_l, "c": p, "v": d_v,
+                    "t": pd.Timestamp(_t).strftime("%m-%d")}
 
         ma = tech.get("ma") or {}
         ma50 = ma.get("MA50")

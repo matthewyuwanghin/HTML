@@ -29,7 +29,8 @@
   "source": "intraday",          # intraday / daily / cache
   "count": 437,
   "quotes": {
-    "MA": {"p": 682.4, "pc": 673.37, "c": 1.34, "t": "2026-12-24T10:57:00-05:00"}
+    "MA": {"p": 682.4, "pc": 673.37, "c": 1.34, "t": "2026-12-24T10:57:00-05:00",
+            "d": "2026-12-24", "o": 674.1, "h": 684.9, "l": 671.2, "v": 2413000}
   }
 }
 `p` 最後價、`pc` 前收市（對比基準）、`c` 漲跌 %、`t` 成交時間（ISO，當地時區）。
@@ -114,11 +115,53 @@ def _chunks(seq: list[str], n: int):
         yield seq[i:i + n]
 
 
-def _fetch_intraday(tickers: list[str], chunk: int = 50) -> dict[str, tuple[float, str]]:
-    """最後一分鐘價（含盤前盤後）。回傳 {ticker: (price, iso_time)}。"""
+def _day_stats(sub):
+    """由 1m / 1d 子表計「當日」O/H/L/V + 最後價 + 交易日期。
+
+    回傳 {"p","t","d","o","h","l","v"} 或 None。
+    有呢組數，前端就可以畫「今日呢根真 K 線」（唔止得個價）。
+    """
+    try:
+        cl = sub["Close"].dropna()
+        if not len(cl):
+            return None
+        last_ts = cl.index[-1]
+        p = float(cl.iloc[-1])
+        day_key = last_ts.date() if hasattr(last_ts, "date") else None
+        try:
+            same = sub[sub.index.map(lambda x: x.date() == day_key)]
+        except Exception:                                   # noqa: BLE001
+            same = sub
+        if not len(same):
+            same = sub
+
+        def _f(col, how):
+            if col not in same:
+                return None
+            sr = same[col].dropna()
+            if not len(sr):
+                return None
+            return float({"first": sr.iloc[0], "max": sr.max(), "min": sr.min(),
+                          "sum": sr.sum()}[how])
+
+        o, hi, lo, vol = _f("Open", "first"), _f("High", "max"), _f("Low", "min"), _f("Volume", "sum")
+        return {
+            "p": round(p, 6), "t": last_ts.isoformat(),
+            "d": day_key.isoformat() if day_key else None,
+            "o": None if o is None else round(o, 6),
+            "h": None if hi is None else round(hi, 6),
+            "l": None if lo is None else round(lo, 6),
+            "v": None if vol is None else round(vol, 2),
+        }
+    except Exception:                                        # noqa: BLE001
+        return None
+
+
+def _fetch_intraday(tickers: list[str], chunk: int = 50) -> dict[str, dict]:
+    """最後一分鐘價 + 當日 OHLCV（含盤前盤後）。回傳 {ticker: {p,t,d,o,h,l,v}}。"""
     import yfinance as yf
 
-    out: dict[str, tuple[float, str]] = {}
+    out: dict[str, dict] = {}
     for part in _chunks(tickers, chunk):
         try:
             df = yf.download(
@@ -133,21 +176,19 @@ def _fetch_intraday(tickers: list[str], chunk: int = 50) -> dict[str, tuple[floa
         for t in part:
             try:
                 sub = df[t] if getattr(df.columns, "nlevels", 1) > 1 else df
-                s = sub["Close"].dropna()
-                if not len(s):
-                    continue
-                ts = s.index[-1]
-                out[t] = (round(float(s.iloc[-1]), 6), ts.isoformat())
+                st = _day_stats(sub)
+                if st:
+                    out[t] = st
             except Exception:  # noqa: BLE001
                 continue
     return out
 
 
-def _fetch_daily(tickers: list[str], chunk: int = 80) -> dict[str, tuple[float, str]]:
-    """1m 冇數據（例如休市／被限流）時嘅後備：最近 5 日收市價。"""
+def _fetch_daily(tickers: list[str], chunk: int = 80) -> dict[str, dict]:
+    """1m 冇數據（例如休市／被限流）時嘅後備：最近 5 日 OHLCV。"""
     import yfinance as yf
 
-    out: dict[str, tuple[float, str]] = {}
+    out: dict[str, dict] = {}
     for part in _chunks(tickers, chunk):
         try:
             df = yf.download(
@@ -162,10 +203,9 @@ def _fetch_daily(tickers: list[str], chunk: int = 80) -> dict[str, tuple[float, 
         for t in part:
             try:
                 sub = df[t] if getattr(df.columns, "nlevels", 1) > 1 else df
-                s = sub["Close"].dropna()
-                if not len(s):
-                    continue
-                out[t] = (round(float(s.iloc[-1]), 6), s.index[-1].isoformat())
+                st = _day_stats(sub)
+                if st:
+                    out[t] = st
             except Exception:  # noqa: BLE001
                 continue
     return out
@@ -187,11 +227,32 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
             src = "intraday+daily" if len(raw) > len(fallback) else "daily"
     print(f"[live] 攞到 {len(raw)}/{len(tickers)} 隻，用咗 {time.time() - t0:.0f}s", flush=True)
 
+    # 重試漏咗嘅股（實測會有幾隻 timeout；MA 就係咁曾經整隻失蹤）
+    missing = [t for t in tickers if t not in raw]
+    for parts in (3, 2, 1):
+        if not missing:
+            break
+        print(f"  \u21bb 重試漏咗嘅 {len(missing)} 隻（切 {parts} 批）…", flush=True)
+        retry = _fetch_intraday(missing, chunk=max(1, -(-len(missing) // parts)))
+        if retry:
+            raw.update(retry)
+            missing = [t for t in tickers if t not in raw]
+    if missing:
+        print(f"  \u26a0\ufe0f 仍然攞唔到：{', '.join(missing[:12])}", flush=True)
+
     quotes: dict[str, dict] = {}
-    for t, (price, ts) in raw.items():
+    for t, st in raw.items():
+        price = st.get("p")
+        if price is None:
+            continue
         pc = prev.get(t)
         chg = round((price / pc - 1) * 100, 3) if pc else None
-        quotes[t] = {"p": price, "pc": pc, "c": chg, "t": ts}
+        q = {"p": price, "pc": pc, "c": chg, "t": st.get("t")}
+        # 當日 OHLCV —— 前端用嚟畫「今日」呢根真 K 線（同分數／形態同一刻）
+        for k in ("o", "h", "l", "v", "d"):
+            if st.get(k) is not None:
+                q[k] = st[k]
+        quotes[t] = q
 
     payload = {
         "generated": hkt_now(),

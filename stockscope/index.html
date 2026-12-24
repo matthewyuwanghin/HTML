@@ -3401,11 +3401,33 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
      · 卡片同表格嘅數字即刻換（分數、等級、形態數、形態清單、距 MA50…）
      · 走勢圖多畫一根「臨時 K 線」（今日，未收市），最後一支＝即時價
    收市時 live_score 會同每晚一樣（delta≈0），所以唔會亂跳。 */
+/* 圖表 t 一律用 "MM-DD"（latest.json 同 live bar 都要一致，否則月份軸／header 會亂） */
+function md(x){ x=String(x==null?'':x); return x.length>=10?x.slice(5,10):x; }
+/* 冇 live_score（例如報價抓唔到而 missed）時，用 live.json 嘅當日 OHLCV 自己砌一根 */
+function quoteOhlc(r,q){
+  var b=r.ohlc; if(!b||!q||!isFinite(q.p)) return null;
+  var o0=r.__o0||(r.__o0=b);
+  var n=(o0.c||[]).length; if(!n) return null;
+  var d=md(q.d||q.t);
+  var last=md((o0.t||[])[n-1]);
+  if(!d||(last&&d<=last)) return null;       // 同一日或舊過 → 唔加重複 K 線
+  function cp(a,x){ var z=(a||[]).slice(); z.push(x==null?null:x); return z; }
+  var o=isFinite(q.o)?q.o:q.p, h=isFinite(q.h)?Math.max(q.h,q.p):q.p,
+      l=isFinite(q.l)?Math.min(q.l,q.p):q.p, v=isFinite(q.v)?q.v:0;
+  var keep=function(a){ return (a&&a.length)?a[n-1]:null; };
+  return {
+    o:cp(o0.o,o), h:cp(o0.h,h), l:cp(o0.l,l), c:cp(o0.c,q.p), v:cp(o0.v,v), t:cp(o0.t,d),
+    s20:cp(o0.s20,keep(o0.s20)), s50:cp(o0.s50,keep(o0.s50)), s200:cp(o0.s200,keep(o0.s200)),
+    m:cp(o0.m,keep(o0.m)), sg:cp(o0.sg,keep(o0.sg)), mh:cp(o0.mh,keep(o0.mh)),
+    tb:o0.tb?cp(o0.tb,keep(o0.tb)):o0.tb
+  };
+}
 function liveOhlc(r,s){
   var b=r.ohlc; if(!b||!s||!s.last) return null;
   var o0=r.__o0||(r.__o0=b);          // 原始（收市）數據，避免重複 push
   function cp(a,x){ var z=(a||[]).slice(); z.push(x==null?null:x); return z; }
   var L=s.last;
+  L=Object.assign({},L,{t:md(L.t)});
   return {
     o:cp(o0.o,L.o), h:cp(o0.h,L.h), l:cp(o0.l,L.l), c:cp(o0.c,L.c),
     v:cp(o0.v,L.v), t:cp(o0.t,L.t),
@@ -3440,6 +3462,13 @@ function liveOhlc(r,s){
       var lo=liveOhlc(r,s); if(lo) r.ohlcLive=lo;
       changed++;
     }
+    // 有報價但 live_score 漏咗（抓報價失敗過）→ 用當日 OHLCV 自己砌一根
+    var Q=window.__LIVEQ__||{};
+    Object.keys(Q).forEach(function(k){
+      if(j.tickers[k]) return;
+      var r=byTk[k]; if(!r) return;
+      var lo=quoteOhlc(r,Q[k]); if(lo){ r.ohlcLive=lo; changed++; }
+    });
     if(changed){
       draw();
       if(typeof lazyCharts==='function') lazyCharts();
