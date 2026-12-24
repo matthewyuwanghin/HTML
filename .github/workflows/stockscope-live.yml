@@ -92,11 +92,24 @@ jobs:
             --data stockscope-jp/data --min-interval 240
         continue-on-error: true
 
+      - name: 即時重算分數／形態（live_score.json）
+        if: steps.gate.outputs.OPEN == 'true'
+        timeout-minutes: 10
+        run: |
+          # 用即時價當臨時最後一根 K 線，跑返每晚同一套引擎：
+          # 分數、等級、形態清單、RSI、MA、MACD、頂底 —— 全部同股價同一個時刻
+          if [ "${{ steps.gate.outputs.US }}" = "true" ]; then
+            python3 stockscope/live_score.py --data stockscope/data --market us || echo "::warning::US live_score 失敗"
+          fi
+          if [ "${{ steps.gate.outputs.JP }}" = "true" ]; then
+            python3 stockscope/live_score.py --data stockscope-jp/data --market jp || echo "::warning::JP live_score 失敗"
+          fi
+
       - name: Commit live.json（只加呢兩個檔）
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stockscope/data/live.json stockscope-jp/data/live.json 2>/dev/null || true
+          git add stockscope/data/live.json stockscope-jp/data/live.json stockscope/data/live_score.json stockscope-jp/data/live_score.json 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "冇新報價 → 唔 commit"
             exit 0
