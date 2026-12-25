@@ -72,12 +72,21 @@ def hkt_now() -> str:
 
 
 def session_state(market: str) -> str:
-    """回傳 pre / regular / lunch / post / closed（按當地時間）。"""
+    """回傳 pre / regular / lunch / post / overnight / closed（按當地時間）。
+
+    美股：2026 起有 23 小時／隔夜交易（Blue Ocean ATS、NYSE Arca、Nasdaq 延長時段）。
+      20:00–04:00 美東 = overnight（週日至四晚；週五晚起停）。
+    """
     cfg = MARKETS[market]
     now = datetime.now(ZoneInfo(cfg["tz"]))
-    if now.weekday() >= 5:
-        return "closed"
     mins = now.hour * 60 + now.minute
+    if now.weekday() >= 5:
+        # 週日晚 20:00 起（美東）已經有隔夜交易
+        if market == "us" and now.weekday() == 6 and mins >= 1200:
+            return "overnight"
+        return "closed"
+    if market == "us" and (mins >= 1200 or mins < 240):   # 20:00–04:00 隔夜
+        return "overnight"
     if market == "jp" and 690 <= mins < 750:      # 11:30–12:30 東京午休
         return "lunch"
     p0, p1 = cfg["pre"]
@@ -211,6 +220,26 @@ def _fetch_daily(tickers: list[str], chunk: int = 80) -> dict[str, dict]:
     return out
 
 
+def is_stale(st: dict, market: str, today: str | None,
+             now: "datetime | None" = None, max_age_s: int = 1200) -> bool:
+    """報價係唔係「舊」：交易日唔係今日，而且已經超過 20 分鐘冇新成交。
+
+    隔夜時段會跨過午夜（美東 20:00–04:00），所以唔可以淨係睇日期 ——
+    只要成交時間仍然新鮮（例如隔夜時段一路有成交），就唔算 stale。
+    """
+    if not today or not st.get("d") or str(st["d"]) == today:
+        return False
+    try:
+        tz = ZoneInfo(MARKETS[market]["tz"])
+        t = datetime.fromisoformat(str(st.get("t") or "").replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=tz)
+        cur = now or datetime.now(tz)
+        return (cur - t).total_seconds() > max_age_s
+    except Exception:                                     # noqa: BLE001
+        return True                                       # 冇成交時間 → 當舊
+
+
 def build(market: str, data_dir: Path, out: Path) -> dict:
     tickers, prev, asof = _load_tickers(data_dir)
     state = session_state(market)
@@ -240,6 +269,12 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
     if missing:
         print(f"  \u26a0\ufe0f 仍然攞唔到：{', '.join(missing[:12])}", flush=True)
 
+    # 當地「今日」日期：如果報價嘅交易日唔係今日，代表隔夜／延長時段冇新成交
+    try:
+        _today = datetime.now(ZoneInfo(MARKETS[market]["tz"])).date().isoformat()
+    except Exception:                                     # noqa: BLE001
+        _today = None
+
     quotes: dict[str, dict] = {}
     for t, st in raw.items():
         price = st.get("p")
@@ -252,6 +287,8 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
         for k in ("o", "h", "l", "v", "d"):
             if st.get(k) is not None:
                 q[k] = st[k]
+        if is_stale(st, market, _today):
+            q["stale"] = 1
         quotes[t] = q
 
     payload = {
