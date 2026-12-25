@@ -94,6 +94,13 @@ jobs:
           assert d['price_date'] <= last_complete_date().isoformat(), f"{d['price_date']} 未收市就出數"
           broken = [r['ticker'] for r in d['rows'] if r.get('change_pct') is None]
           assert len(broken) <= len(d['rows']) // 10, f"太多股票缺日數據：{broken[:10]}"
+          # 公司名由 app/names.py 自動解析（唔再 hard code）→ 檢查覆蓋率
+          noname = [r['ticker'] for r in d['rows']
+                    if not (r.get('name') or '').strip()
+                    or (r.get('name') or '').strip().upper() == r['ticker'].strip().upper()]
+          print(f"公司名覆蓋：{len(d['rows']) - len(noname)}/{len(d['rows'])}")
+          assert len(noname) <= max(3, len(d['rows']) // 10), \
+              f"太多股票冇公司名（供應商可能出事）：{noname[:10]}"
           # 卡片圖已改用前端本地 SVG → 唔再檢查 webp 數量，改為檢查 finvizSvg 有冇嵌落頁面
           assert 'function finvizSvg' in s, '走勢圖 finvizSvg 唔見咗'
           assert '.fvsvg[data-lazy]' in s or 'data-lazy' in s, '卡片圖 lazy 容器唔見咗'

@@ -9,7 +9,7 @@ import pandas as pd
 
 from .data import bulk_history
 from .universe import DEFAULT_UNIVERSE, asset_type
-from .screener import _PAT_CACHE, _patterns_for, load_names, _NAMES
+from .screener import _PAT_CACHE, _patterns_for, load_names, _NAMES, display_name
 
 BENCHMARK = "1306.T"
 
@@ -208,7 +208,7 @@ def sector_heatmap(tickers: list[str] | None = None, period: str = "1y") -> dict
 
         row = {
             "ticker": t,
-            "name": _NAMES.get(t, t),
+            "name": display_name(t),
             "price": _num(float(df["Close"].iloc[-1])),
             "change_pct": _num((float(df["Close"].iloc[-1]) / float(df["Close"].iloc[-2]) - 1) * 100),
             "pattern_count": len(pats),
