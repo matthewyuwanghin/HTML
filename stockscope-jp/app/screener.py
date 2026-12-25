@@ -24,7 +24,8 @@ import pandas as pd
 from .analysis import analyze_technical, _num, _fmt_money
 from .patterns import detect_all, resonance, weighted_resonance, PATTERN_GROUP
 from .data import get_info, get_dividends_12m, bulk_history
-from .universe import DEFAULT_UNIVERSE, asset_type, JP_COMPANY_NAMES
+from . import names as names_mod
+from .universe import DEFAULT_UNIVERSE, asset_type
 
 _TECH_LABEL_ZH = {
     "Strong uptrend": "強勢上升",
@@ -141,41 +142,27 @@ def _volatility(c: pd.Series, n: int = 63) -> float | None:
     return _num(float(r.std()) * (252 ** 0.5) * 100)
 
 
-_NAMES: dict = dict(JP_COMPANY_NAMES)
+# 公司名唔再 hard code：全部由 app/names.py 解析
+# （中文覆寫表 data/names_zh.json → 供應商快取 data/names.json → ticker）
+_NAMES: dict = names_mod.load()
 _NAMES_LOADED = {"n": len(_NAMES)}
 
 
 def load_names(tickers: list[str], workers: int = 8) -> int:
-    """Populate _NAMES from .info in parallel (cached on disk by data.get_info)."""
-    def work(t: str):
-        try:
-            info = get_info(t)
-            nm = info.get("longName") or info.get("shortName")
-            if nm:
-                return t, nm
-        except Exception:
-            pass
-        return None
-
-    got = 0
-    todo = [t for t in tickers if t not in _NAMES]
-    if not todo:
-        return 0
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        for f in as_completed([ex.submit(work, t) for t in todo]):
-            try:
-                r = f.result()
-            except Exception:
-                continue
-            if r:
-                _NAMES[r[0]] = r[1]
-                got += 1
+    """補抓未有嘅公司名（寫入 data/names.json，之後唔使再問供應商）。"""
+    got = names_mod.resolve(tickers, workers=workers)
     _NAMES_LOADED["n"] = len(_NAMES)
-    return got
+    return len(got)
+
+
+def display_name(ticker: str) -> str:
+    """顯示用公司名：中文覆寫 > 供應商 > ticker。"""
+    return names_mod.display(ticker)
 
 
 def names_status() -> dict:
-    return {"loaded": len(_NAMES), "total": len(DEFAULT_UNIVERSE)}
+    return {"loaded": len(names_mod.load()), "zh": len(names_mod.load_zh()),
+            "total": len(DEFAULT_UNIVERSE)}
 
 
 def gradeOf(score: float) -> str:
@@ -222,8 +209,10 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
     _wres = _pinfo["weighted"]
     return {
         "ticker": ticker,
-        "name": (info or {}).get("longName") or (info or {}).get("shortName")
-                or _NAMES.get(ticker) or _FALLBACK_NAMES.get(ticker, ticker),
+        # 中文覆寫（可選）優先；冇就用供應商名；再冇就用代號
+        "name": names_mod.name(ticker)
+                or (info or {}).get("longName") or (info or {}).get("shortName")
+                or ticker,
         "type": kind,
         "price": _num(last),
         "change_pct": _num((last / prev - 1) * 100 if prev else None),
@@ -263,8 +252,9 @@ def _row_from_history(ticker: str, df: pd.DataFrame, info: dict | None) -> dict:
     }
 
 
-# Display names for the many tickers whose .info we deliberately skip.
-_FALLBACK_NAMES = dict(JP_COMPANY_NAMES)
+# 向後兼容：舊程式碼（例：export_daily_jp.py）可能仲會寫呢個，
+# 但顯示一律行 names_mod，呢個 dict 只係殘留別名。
+_FALLBACK_NAMES: dict = _NAMES
 
 
 def warm(tickers: list[str] | None = None, force: bool = False) -> dict:

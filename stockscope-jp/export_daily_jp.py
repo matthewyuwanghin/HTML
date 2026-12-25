@@ -31,7 +31,8 @@ from app import quality  # noqa: E402
 from app import screener as sc  # noqa: E402
 from app import trade as trade_mod  # noqa: E402
 from app.patterns import get_weights, set_weights, weighted_resonance  # noqa: E402
-from app.universe import DEFAULT_UNIVERSE, JP_COMPANY_NAMES  # noqa: E402
+from app import names as names_mod  # noqa: E402
+from app.universe import DEFAULT_UNIVERSE  # noqa: E402
 from app.version import VERSION  # noqa: E402
 
 OUT = Path(os.environ["EXPORT_DIR"])
@@ -43,9 +44,7 @@ CHARTS_MANIFEST = CHARTS_DIR / "index.json"
 BENCHMARK = "1306.T"
 FALLBACK_FILE = HERE / "backtest_fallback.json"
 
-# Use the curated Chinese names and a Japanese benchmark throughout.
-sc._NAMES.update(JP_COMPANY_NAMES)
-sc._FALLBACK_NAMES = dict(JP_COMPANY_NAMES)
+# 公司名：中文覆寫表（可選）→ 供應商快取 → ticker，全部由 app/names.py 解析
 mkt.BENCHMARK = BENCHMARK
 
 
@@ -208,6 +207,19 @@ def main() -> int:
     tickers = DEFAULT_UNIVERSE[: args.limit] if args.limit else DEFAULT_UNIVERSE
     if BENCHMARK not in tickers:
         tickers = list(tickers) + [BENCHMARK]
+    # 新加入 universe 嘅股票：自動向供應商攞公司名（寫入 data/names.json），
+    # 唔需要改 code、唔需要手動加中文名。
+    try:
+        _got = names_mod.resolve(tickers, workers=8)
+        if _got:
+            print(f"      🏷️ 自動攞到 {len(_got)} 個新公司名 → {names_mod.NAMES_PATH.name}", flush=True)
+        _missing = [t for t in tickers if not names_mod.name(t)]
+        if _missing:
+            print(f"      ⚠️ {len(_missing)} 隻暫時未有公司名（會顯示代號）："
+                  f"{', '.join(_missing[:8])}", flush=True)
+    except Exception as exc:                              # noqa: BLE001
+        print(f"      ⚠️ 公司名解析略過：{exc}", flush=True)
+
     print(f"[1/5] 掃描 {len(tickers)} 隻日股（真實 yfinance 數據）…", flush=True)
 
     hist = data_mod.bulk_history(tickers, period=sc.PERIOD, refresh=True)
@@ -240,7 +252,8 @@ def main() -> int:
     payload_rows = []
     for row in rows:
         clean = ed._clean_row(row)
-        clean["name"] = JP_COMPANY_NAMES.get(clean["ticker"], clean.get("name"))
+        clean["name"] = (names_mod.name(clean["ticker"])
+                         or clean.get("name") or clean["ticker"])
         clean["sector"] = mkt._sector_of(clean["ticker"])
         ohlc = ed._ohlc(hist.get(clean["ticker"]))
         if ohlc:

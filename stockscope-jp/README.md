@@ -68,3 +68,26 @@ EXPORT_DIR=$PWD/data python3 build_page.py
 - `trade.py` 嘅流動性門檻係日圓成交額（按 1 美元 ≈ 150 日圓換算）；顯示照用戶設定保留 `$`。
 - 行業分類由 yfinance `info.sector` 抓，個別股票可能落入「其他」。
 - Demo 用真實歷史，但只係研究／版面示範，唔係投資建議。
+
+## 公司名稱（唔再 hard code）
+
+以前中文公司名寫死喺 `app/universe.py` 嘅 `JP_COMPANY_NAMES`；而家改為三層解析（`app/names.py`）：
+
+1. `data/names_zh.json` —— **可選** 中文名覆寫表（純資料，可以刪）
+2. `data/names.json` —— 由供應商（yfinance `longName`/`shortName`）**自動抓**，會自動累積
+3. ticker 本身 —— 兩樣都冇（例如啱啱上市、供應商未收錄）
+
+**加新股票**：只需要將代號加入 `app/universe.py` 嘅 `DEFAULT_UNIVERSE`。
+下次 `export_daily_jp.py` 會自動問供應商攞公司名、寫入 `data/names.json`（workflow 會一齊 commit），
+**唔需要改任何 code，亦唔需要手動填中文名**。
+
+想自己指定中文／自訂名（例如「トヨタ」→「豐田汽車」）：喺 `data/names_zh.json` 嘅 `names` 加一行就得，
+冇加嘅會自動顯示供應商名稱。
+
+手動查／補抓：
+
+```bash
+cd stockscope-jp
+python3 -m app.names 7203.T 285A.T   # 查／補抓指定股票
+python3 -m app.names --universe      # 補抓整個 universe
+```
