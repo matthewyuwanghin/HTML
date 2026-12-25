@@ -33,10 +33,11 @@ from app import trade as trade_mod  # noqa: E402
 from app.patterns import get_weights, set_weights, weighted_resonance  # noqa: E402
 from app.universe import DEFAULT_UNIVERSE, JP_COMPANY_NAMES  # noqa: E402
 from app.version import VERSION  # noqa: E402
-from local_charts import render_chart_webp  # noqa: E402
 
 OUT = Path(os.environ["EXPORT_DIR"])
 HIST = OUT / "history"
+# ⚠️ 卡片圖已改用前端本地 SVG（build_page.py 內 finvizSvg），唔再需要預先畫 webp。
+#    CHARTS_DIR 只係保留常數，方便舊資料夾／手動清理。
 CHARTS_DIR = OUT / "charts"
 CHARTS_MANIFEST = CHARTS_DIR / "index.json"
 BENCHMARK = "1306.T"
@@ -191,48 +192,6 @@ def _update_pattern_state(rows: list[dict], today: str) -> None:
                                ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def _build_charts(rows: list[dict], hist: dict) -> dict:
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
-    tickers = []
-    misses = []
-    total_bytes = 0
-    # 圖入面寫「<日期> close」→ 同評分基準（price_date）同一天，唔會圖新數舊
-    try:
-        asof = Counter(df.index[-1].date() for df in hist.values()).most_common(1)[0][0].isoformat()
-    except Exception:  # noqa: BLE001
-        asof = None
-    print(f"[4/5] 畫 {len(rows)} 張 Finviz 式日股圖（K 線＋均線＋形態線）…", flush=True)
-    for row in rows:
-        tk = row["ticker"]
-        data = render_chart_webp(tk, row.get("ohlc") or {}, row, asof)
-        if not data:
-            misses.append(tk)
-            continue
-        (CHARTS_DIR / f"{tk}.webp").write_bytes(data)
-        tickers.append(tk)
-        total_bytes += len(data)
-    valid = set(tickers)
-    for old in CHARTS_DIR.glob("*.webp"):
-        if old.stem not in valid:
-            try:
-                old.unlink()
-            except Exception:
-                pass
-    print(f"      ✅ {len(tickers)}/{len(rows)} 張  {total_bytes / 1024:.0f} KB", flush=True)
-    return {
-        "generated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
-        "source": "local",
-        "live": False,
-        "asof": asof,
-        "fmt": "webp",
-        "lossless": True,
-        "size": [932, 438],
-        "count": len(tickers),
-        "miss": sorted(set(misses)),
-        "tickers": sorted(tickers),
-    }
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=40, help="最多掃幾多隻日股")
@@ -245,7 +204,6 @@ def main() -> int:
     today = time.strftime("%Y-%m-%d", time.gmtime())
     OUT.mkdir(parents=True, exist_ok=True)
     HIST.mkdir(parents=True, exist_ok=True)
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
 
     tickers = DEFAULT_UNIVERSE[: args.limit] if args.limit else DEFAULT_UNIVERSE
     if BENCHMARK not in tickers:
@@ -329,9 +287,8 @@ def main() -> int:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"      ✅ latest.json  {(OUT / 'latest.json').stat().st_size / 1024:.0f} KB", flush=True)
 
-    manifest = _build_charts(payload_rows, hist)
-    CHARTS_MANIFEST.write_text(
-        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # 走勢圖改由前端 SVG 即時畫（同一支 finvizSvg），所以唔再預先生成 webp／manifest
+    print("      ℹ️ 跳過 webp 圖表（前端本地 SVG 已取代）", flush=True)
 
     # Keep only the most recent 90 daily snapshots, as the upstream pipeline does.
     all_hist = sorted(HIST.glob("*.json"), reverse=True)

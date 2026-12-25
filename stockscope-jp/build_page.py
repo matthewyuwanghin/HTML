@@ -55,24 +55,11 @@ def _load_signals_stats() -> str:
 
 
 def _load_charts() -> set:
-    """讀 Finviz 官方圖 manifest，回傳有圖嘅 ticker 集合。
+    """卡片走勢圖已改用前端本地 SVG（finvizSvg），唔再需要 Finviz webp。
 
-    圖本身係 docs/data/charts/{TICKER}.webp，前端用 <img src> 直接攞，
-    由瀏覽器自己 cache（比 base64 內嵌細 18 倍，且 git 可 delta 壓縮）。
+    保留呢個函數做 no-op（回空集合），令 build_page 其餘地方唔使改。
     """
-    if not CHARTS_FILE.exists():
-        print(f"⚠️ 搵唔到 charts/index.json — 圖卡會用自繪 SVG")
-        return set()
-    try:
-        d = json.loads(CHARTS_FILE.read_text(encoding="utf-8"))
-        tk = set(d.get("tickers") or [])
-        print(f"✅ {len(tk)} 張 Finviz 式日股圖 ({d.get('fmt', '?')}"
-              f"{' lossless' if d.get('lossless') else ''})"
-              + (f"，{len(d.get('miss') or [])} 張缺" if d.get("miss") else ""))
-        return tk
-    except Exception as e:  # noqa: BLE001
-        print(f"⚠️ charts/index.json 讀取失敗：{e}")
-        return set()
+    return set()
 
 
 def _chart_js() -> str:
@@ -512,7 +499,6 @@ JS = r"""
 const $=s=>document.querySelector(s);
 let DATA=null,FILTER=localStorage.getItem('ss_filter')||'10p',SORT=(function(){try{var s=JSON.parse(localStorage.getItem('ss_jp_sort'));if(s&&s.key&&isFinite(s.dir))return s;}catch(e){}return {key:'pattern_count',dir:-1};})(),Q='';
 let VIEW=localStorage.getItem('ss_view')||'cards';
-let CHARTS=new Set(window.__CHARTS__||[]);   // 有官方圖嘅 ticker
 const TKEY='ss_theme';
 const setTheme=t=>{document.documentElement.dataset.theme=t;localStorage.setItem(TKEY,t)};
 setTheme(localStorage.getItem(TKEY)||'dark');
@@ -1370,7 +1356,7 @@ function drawCards(rows){
   const t0=performance.now();
   let h='<div class="fvgrid">';
   for(const r of rows){
-    const tk=r.ticker||'', has=CHARTS.has(tk);
+    const tk=r.ticker||'';
     const pc=r.pattern_count||0;
     var lvl='';
     if(r.flags){for(var fi=0;fi<r.flags.length;fi++){if(r.flags[fi][0]==='extreme'){lvl=' danger';break;}}}
@@ -1475,7 +1461,7 @@ function drawCards(rows){
   }
   h+='</div><div class="fvperf">\u986f\u793a '+rows.length+' / '+DATA.rows.length+
      ' \u96bb \u00b7 '+Math.round(performance.now()-t0)+' ms'+
-     (CHARTS.size?' \u00b7 \u672c\u5730\u81ea\u7e6a\u5716':' \u00b7 \u81ea\u7e6a\u5716')+
+     ' \u00b7 \u672c\u5730 SVG \u81ea\u7e6a\u5716'+
      '</div>';
   $('#body').innerHTML=h;
   $('#body').classList.add('cards');
@@ -1845,9 +1831,6 @@ def build():
         return 1
 
     d = json.loads(DATA.read_text(encoding="utf-8"))
-    charts = _load_charts()          # set() of tickers that have .webp
-    charts_json = json.dumps(sorted(charts), ensure_ascii=False,
-                             separators=(",", ":"))
     signals_stats = _load_signals_stats()
     # 盤中保護：份數據如果係喺東京交易時段抓（未收市），頁面要講清楚
     d["intraday"] = bool(_intraday_flag(
@@ -1915,7 +1898,7 @@ def build():
         '      <button class="chbtn-close" onclick="closeChart()" title="\u95dc\u9589">\u2715</button>\n'
         '    </div>\n'
         '    <div id="cbody" style="padding:10px 14px 6px"></div>\n'
-        '    <div class="chart-note" id="cnote">\u65e5\u7dda \u00b7 SMA 20/50 '
+        '    <div class="chart-note" id="cnote">\u65e5\u7dda \u00b7 \u5747\u7dda\uff08\u1997\u300c\u5747\u7dda\u300d\u53ef\u958b\u95dc\uff09'
         '\u00b7 MACD(12,26,9) \u00b7 \u6210\u4ea4\u91cf'
         '<span style="opacity:.6"> \u2014 \u6578\u64da\u70ba\u6700\u65b0 160 \u500b\u4ea4\u6613\u65e5</span></div>\n'
         '  </div>\n'
@@ -1925,7 +1908,6 @@ def build():
         '</main>\n\n'
         f'<script>window.__DATA__={payload};</script>\n'
         f'<script>window.__SIGSTATS__={signals_stats};</script>\n'
-        f'<script>window.__CHARTS__={charts_json};</script>\n'
         f'<script>{_macd_js()}</script>\n'
         f'<script>{_tdx_js()}</script>\n'
         f'<script>{_chart_js()}</script>\n'
