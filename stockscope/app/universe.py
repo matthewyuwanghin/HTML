@@ -1,4 +1,4 @@
-"""Default universe: 437 tickers (stocks, leveraged ETFs and one crypto pair)."""
+"""Default universe: 441 tickers (stocks, leveraged ETFs and one crypto pair)."""
 
 DEFAULT_UNIVERSE: list[str] = [
     "HOOD",    "META",    "PLTR",    "TQQQ",    "SQQQ",    "MSFT",    "CSCO",    "RCL",
@@ -57,6 +57,8 @@ DEFAULT_UNIVERSE: list[str] = [
     "WFF",    "SES",    "ETHA",    "SKHY",    "VALE",    "AGNC",    "LAES",    "YSXT",
     "CABO",    "SOXX",    "SGOV",    "LQD",    "KRE",    "XLU",    "SCHD",    "NVDL",
     "KWEB",    "UNG",    "ERY",    "SNDU",    "IRE",
+    # 美銀 2027 年目標股清單（截圖補入；其餘 15 隻本來已經喺 universe 內）
+    "SNPS",    "JCI",    "ITT",    "COF",
 ]
 
 CRYPTO = ['BTC-USD']
