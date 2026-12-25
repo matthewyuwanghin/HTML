@@ -291,6 +291,26 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
             q["stale"] = 1
         quotes[t] = q
 
+    # 24/7 長跑保險：今輪攞唔到嘅股票，沿用上一輪報價（標記 stale），
+    # 咁「某幾隻 timeout」或者「假期完全冇成交」都唔會令卡片突然冇價。
+    prev_live = {}
+    try:
+        if out.exists():
+            prev_live = (json.loads(out.read_text(encoding="utf-8")) or {}).get("quotes") or {}
+    except Exception:                                     # noqa: BLE001
+        prev_live = {}
+    carried = 0
+    if prev_live:
+        for t, pq in prev_live.items():
+            if t in quotes or t not in tickers or not isinstance(pq, dict):
+                continue
+            q = dict(pq)
+            q["stale"] = 1                                # 今輪冇刷新 → 一定標舊
+            quotes[t] = q
+            carried += 1
+        if carried:
+            print(f"  \u21ba 沿用上一輪報價 {carried} 隻（標記為舊價）", flush=True)
+
     payload = {
         "generated": hkt_now(),
         # 前端靠呢個 epoch 計「報價幾多分鐘前」；唔好用字串 parse（HKT 字串瀏覽器唔一定識）
@@ -302,6 +322,14 @@ def build(market: str, data_dir: Path, out: Path) -> dict:
         "count": len(quotes),
         "quotes": quotes,
     }
+    # 今輪幾乎全軍覆沒（供應商出事）→ 寧願唔覆蓋，保留上一次好數據，
+    # 前端會見到「報價 N 分鐘前」慢慢變大，好過假裝新鮮（ts 一改就變「0 分鐘前」）。
+    fresh = len(quotes) - carried
+    if fresh <= 3 and len(prev_live) > 20:
+        print(f"  \u26a0\ufe0f 今輪只攞到 {fresh} 隻新報價 → 保留上一輪 live.json（唔覆蓋）", flush=True)
+        payload.update({"count": len(prev_live), "quotes": prev_live, "error": "fetch_failed"})
+        return payload
+
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),

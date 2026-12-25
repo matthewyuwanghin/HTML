@@ -9,14 +9,14 @@ name: StockScope 即時報價（每 10 分鐘．自接力）
 #   → 所以每次跑完，如果仲有市場開緊，就喺 job 尾 sleep 9 分鐘，再用 GITHUB_TOKEN
 #     經 workflow_dispatch API 叫自己再跑一次（GitHub 官方例外：workflow_dispatch
 #     唔受「GITHUB_TOKEN 觸發嘅事件唔會開新 run」限制）。
-#   結果：只要鏈條起咗一次，就會每 ~11 分鐘自動接力，直到兩個市場都收市為止。
+#   結果：只要鏈條起咗一次，就會每 ~10 分鐘自動接力，24/7 唔會停。
 #   cron 只係「起鏈」用；就算 cron 幾個鐘先醒一次，一滴都唔會斷。
 #
-# 美股：紐約 03:50–20:05（盤前、開市、收市後）每 ~10 分鐘；
-#       20:05–03:50（隔夜時段，Blue Ocean／Arca 延長交易）每 ~30 分鐘，
-#       週日晚 20:00 起已經有隔夜交易。
-# 日股：東京 07:50–15:45 每 ~10 分鐘。
-# 兩個市場都唔喺時段 → 唔接力，直接停。
+# 刷新政策（2026-12 改）：**24/7 全天候**，開市、午休、收市、週末、公眾假期
+#   一律每 ~10 分鐘刷新一次報價。唔再按「邊個市場開緊」決定跑唔跑，
+#   因為用戶要求任何日子都要有新鮮報價（寧願價格冇變，都要更新「幾分鐘前」）。
+# 接力節奏：以「開跑到開跑 = 10 分鐘」為目標（做完嘅時間會喺 sleep 扣返），
+#   唔係「做完再等 9 分鐘」—— 後者會令實際間隔變成 10 分鐘 + 執行時間。
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -68,26 +68,15 @@ jobs:
         run: |
           US_HM=$(TZ=America/New_York date +%H%M); US_DOW=$(TZ=America/New_York date +%u)
           JP_HM=$(TZ=Asia/Tokyo date +%H%M);      JP_DOW=$(TZ=Asia/Tokyo date +%u)
-          US=false; JP=false; NIGHT=false
-          # 美股：平日全日（03:50–20:05 正常時段，其餘時間＝隔夜時段照跑）
-          if [ "$US_DOW" -le 5 ]; then US=true; fi
-          # 週日晚 20:00 起（美東）已有隔夜交易 → 星期日晚上都要跑
-          if [ "$US_DOW" -eq 7 ] && [ "$US_HM" -ge 2000 ]; then US=true; NIGHT=true; fi
-          if [ "$JP_DOW" -le 5 ] && [ "$JP_HM" -ge 0750 ] && [ "$JP_HM" -le 1545 ]; then JP=true; fi
-          # 隔夜時段：美東 20:05–03:50（冇現貨開市，但延長時段照有成交）
-          if [ "$US" = "true" ]; then
-            if [ "$US_HM" -gt 2005 ] || [ "$US_HM" -lt 0350 ]; then NIGHT=true; fi
-          fi
-          # 星期五 20:05 之後冇隔夜交易（Blue Ocean 要等星期日晚 20:00 重開）→ 唔好白跑
-          if [ "$US_DOW" -eq 5 ] && [ "$US_HM" -gt 2005 ]; then US=false; NIGHT=false; fi
-          if [ "${{ inputs.force }}" = "true" ]; then US=true; JP=true; echo "🔧 force=on"; fi
-          OPEN=false
-          if [ "$US" = "true" ] || [ "$JP" = "true" ]; then OPEN=true; fi
+          # 24/7：唔再判斷「開唔開市」。開市、午休、收市、週末、公眾假期一律刷新，
+          #      咁任何日子都會見到「報價 幾分鐘前」而唔係半個鐘前。
+          US=true; JP=true; OPEN=true
+          # 記低今棒開跑時間 → 接力步用嚟計「開跑到開跑 = 10 分鐘」
+          date +%s > "$RUNNER_TEMP/relay_t0"
           echo "US=$US" >> $GITHUB_OUTPUT
           echo "JP=$JP" >> $GITHUB_OUTPUT
-          echo "NIGHT=$NIGHT" >> $GITHUB_OUTPUT
           echo "OPEN=$OPEN" >> $GITHUB_OUTPUT
-          echo "紐約 $US_HM（$US_DOW）→ US=$US 隔夜=$NIGHT ｜ 東京 $JP_HM（$JP_DOW）→ JP=$JP"
+          echo "紐約 $US_HM（$US_DOW）｜東京 $JP_HM（$JP_DOW）→ 24/7 全開（每 10 分鐘刷新）"
 
       - name: 抓美股報價
         if: steps.gate.outputs.US == 'true'
@@ -137,28 +126,30 @@ jobs:
           done
           echo "::warning::live.json push 失敗（唔影響網站，下一棒會再試）"
 
-      - name: 🔁 接力（9 分鐘後叫自己再跑，唔靠 GitHub cron）
+      - name: 🔁 接力（開跑到開跑 ≈10 分鐘，唔靠 GitHub cron）
         if: always() && steps.gate.outputs.OPEN == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELAY: ${{ inputs.relay }}
-          NIGHT: ${{ steps.gate.outputs.NIGHT }}
         run: |
           DEPTH=${RELAY:-0}
           case "$DEPTH" in ''|*[!0-9]*) DEPTH=0;; esac
-          if [ "$DEPTH" -ge 200 ]; then
-            echo "🛑 已經接力 $DEPTH 次（≈24 小時）→ 停，等 cron 重新起鏈"
+          if [ "$DEPTH" -ge 500 ]; then
+            echo "🛑 已經接力 $DEPTH 次（≈3.5 日）→ 停，等 cron 重新起鏈"
             exit 0
           fi
           NEXT=$((DEPTH + 1))
-          if [ "${NIGHT}" = "true" ]; then
-            WAIT=1740
-            echo "🌙 隔夜時段（美東 20:05–03:50）→ 每 29 分鐘一棒，等 $WAIT 秒（下一棒 relay=$NEXT）…"
-          else
-            WAIT=540
-            echo "等 9 分鐘先叫下一棒（下一棒 relay=$NEXT）…"
-          fi
-          sleep $WAIT
+          # 目標：每 10 分鐘「開跑」一棒。已經用咗幾多秒就扣返，
+          # 唔係做完再等 9 分鐘（咁樣實際間隔會變 10 分鐘 + 執行時間）。
+          T0=$(cat "$RUNNER_TEMP/relay_t0" 2>/dev/null || echo 0)
+          case "$T0" in ''|*[!0-9]*) T0=0;; esac
+          NOW=$(date +%s)
+          if [ "$T0" -gt 0 ] && [ "$NOW" -ge "$T0" ]; then ELAPSED=$((NOW - T0)); else ELAPSED=0; fi
+          WAIT=$((600 - ELAPSED - 45))          # 留 45 秒俾 dispatch + 排隊
+          if [ "$WAIT" -lt 60 ]; then WAIT=60; fi
+          if [ "$WAIT" -gt 600 ]; then WAIT=600; fi
+          echo "⏱ 今棒已用 ${ELAPSED}s → 等 ${WAIT}s（下一棒 relay=$NEXT，開跑到開跑 ≈10 分鐘）…"
+          sleep "$WAIT"
           # 防「鏈條繁殖」：如果已經有另一棒排隊／跑緊（例如 cron 撞入嚟），就唔好再叫，
           # 由嗰棒接力，避免同時有兩三條鏈一齊跑。
           SELF="${{ github.run_id }}"
