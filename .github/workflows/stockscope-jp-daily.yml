@@ -94,8 +94,10 @@ jobs:
           assert d['price_date'] <= last_complete_date().isoformat(), f"{d['price_date']} 未收市就出數"
           broken = [r['ticker'] for r in d['rows'] if r.get('change_pct') is None]
           assert len(broken) <= len(d['rows']) // 10, f"太多股票缺日數據：{broken[:10]}"
-          charts = list(Path('data/charts').glob('*.webp'))
-          assert len(charts) >= 150, f"圖太少：{len(charts)}"
+          # 卡片圖已改用前端本地 SVG → 唔再檢查 webp 數量，改為檢查 finvizSvg 有冇嵌落頁面
+          assert 'function finvizSvg' in s, '走勢圖 finvizSvg 唔見咗'
+          assert '.fvsvg[data-lazy]' in s or 'data-lazy' in s, '卡片圖 lazy 容器唔見咗'
+          assert 'window.patOverlay' in s or 'function patOverlay' in s, '形態線 patOverlay 唔見咗'
           zh = re.search(r'var PATTERN_ZH = (\{.*?\});', s, re.S)
           assert zh, '形態清單冇中文翻譯表'
           zhmap = json.loads(zh.group(1))
@@ -114,7 +116,7 @@ jobs:
           state = json.loads(Path('data/pattern_state.json').read_text(encoding='utf-8'))
           assert state.get('tickers'), '日股形態追蹤狀態缺失'
           assert all('pattern_since' in r for r in d['rows'] if r.get('patterns')), '形態首見日未寫入 row'
-          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、{len(charts)} 張圖、{len(zhmap)} 個中文形態名、動能強弱柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
+          print(f"✅ 日股 {d['scored']}/{d['universe']} 隻、0 失敗、SVG 走勢圖、{len(zhmap)} 個中文形態名、動能強弱柱 + 形態數量排序 + AI v4（訊號統計／形態 chips／OBV／大市廣度／modal）OK")
           PY
 
       - name: Smoke-test the page's JavaScript

@@ -767,6 +767,7 @@
      Finviz 大圖彈窗（手機用：撳圖放大，唔使捲）
      -------------------------------------------------------------- */
   function openFinviz(ticker) {
+    window.__CHART_FN__ = openFinviz;
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
     var panel = document.getElementById('chart-panel');
@@ -785,32 +786,16 @@
       '<span style="font-size:13px;color:' + col + ';font-weight:700">' +
       (r.score || 0).toFixed(0) + ' \u5206</span>';
 
-    var hasChart = (window.__CHARTS__ || []).indexOf(ticker) >= 0;
-    var html = '';
-    if (hasChart) {
-      html += '<img src="data/charts/' + encodeURIComponent(ticker) + '.webp" ' +
-              'style="width:100%;height:auto;display:block;background:#fff;' +
-              'border-radius:7px 7px 0 0" alt="' + esc(ticker) + '">';
-      html += '<div class="fvmw" style="border-radius:0 0 7px 7px;padding:5px 0 7px">' +
-              '<div class="fvml"><span><i class="m"></i>MACD</span>' +
-                '<span><i class="s"></i>Signal</span>' +
-                '<span><i class="h"></i>Histogram</span>' +
-                '<span style="margin-left:auto">(12,26,9)</span></div>' +
-              (typeof macdPanel === 'function'
-                ? macdPanel(r.ohlc && r.ohlc.m, r.ohlc && r.ohlc.sg, r.ohlc && r.ohlc.mh,
-                            r.ohlc && r.ohlc.t, 100)
-                : '') +
-              '</div>' +
-              '<div class="fvmw tbmw" style="border-radius:7px;margin-top:6px">' +
-              '<div class="fvml"><span style="color:#22c55e"><i style="background:#22c55e"></i>\u9802\u5e95</span>' +
-                '<span style="opacity:.55"><i style="background:#e2e8f0"></i>YJD</span>' +
-                '<span style="opacity:.55"><i style="background:#fbbf24"></i>\u8d8b\u52bf</span>' +
-                '<span style="opacity:.55"><i style="background:#a855f7"></i>\u9802\u90e8</span></div>' +
-              (typeof tdxPanel === 'function' ? tdxPanel(r.ohlc, 108) : '') +
-              '</div>';
-    } else {
-      var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 60));
-      html = fullChart(r.ohlcLive || r.ohlc, { w: avail, row: r });
+    /* 走勢圖一律本地 SVG（Finviz 3:1 版式＋形態線＋黃籤），唔再用 Finviz webp 死圖 */
+    var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 60));
+    var html = mainChart(r, avail);
+    var _tags = (typeof patTags === 'function' ? patTags(r) : []);
+    if (_tags.length) {
+      html += '<div class="fvpat" style="margin:6px 2px 0;font-size:11px;color:#94a3b8">' +
+        _tags.map(function (t) { return '<span style="margin-right:10px">' + esc(t) + '</span>'; })
+             .join('') +
+        '<span style="opacity:.7">\u85cd\uff1d\u8da8\u52e2\u7dda\u3000\u7dd1\uff1d\u652f\u6301\u3000'
+        + '\u7d05\uff1d\u963b\u529b\u3000\u6a59\uff1d\u9838\u7dda</span></div>';
     }
 
     if (typeof window.usPanelHtml === 'function')
@@ -835,7 +820,8 @@
   function mSetBars(b) {
     localStorage.setItem('ss_mbars', String(b));
     var tk = (document.getElementById('ctk') || {}).textContent;
-    if (tk) openChart(tk);
+    var fn = window.__CHART_FN__;
+    if (tk && typeof fn === 'function') fn(tk);
   }
   function sliceOhlc(o, bars) {
     if (!o || !o.c || !bars || bars >= o.c.length) return o;
@@ -858,7 +844,18 @@
 
   window.mSetBars = mSetBars;
 
+  /* 大圖（彈窗）＝同美股站一模一樣：範圍列 + finvizSvg 3:1 版式 */
+  function mainChart(r, avail) {
+    var _bars = mBars();
+    var _o = sliceOhlc(r.ohlcLive || r.ohlc, _bars);
+    if (typeof window.finvizSvg === 'function') {
+      return rangeBar() + window.finvizSvg(_o, r, true, _bars);
+    }
+    return rangeBar() + fullChart(_o, { w: avail, row: r });
+  }
+
   function openChart(ticker) {
+    window.__CHART_FN__ = openChart;
     var r = (window.__DATA__.rows || []).find(function (x) { return x.ticker === ticker; });
     if (!r) return;
     var panel = document.getElementById('chart-panel');
@@ -881,8 +878,7 @@
 
     // 按可用寬度畫圖（手機用返螢幕闊度，最多 1180）
     var avail = Math.max(320, Math.min(1180, (window.innerWidth || 1200) - 68));
-    var _bars = mBars(), _o = sliceOhlc(r.ohlcLive || r.ohlc, _bars);
-    var _ch = rangeBar() + fullChart(_o, { w: avail, row: r });
+    var _ch = mainChart(r, avail);
     if (typeof window.usPanelHtml === 'function')
       _ch += '<div style="margin-top:6px">' + window.usPanelHtml(r) + '</div>';
     // 極端價位（合股／暴跌）→ 圖用對數刻度，喺圖上面用 HTML 講清楚（唔會壓住 K 線）
