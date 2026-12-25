@@ -180,6 +180,7 @@ color:#e879f9;box-shadow:0 0 0 1px rgba(168,85,247,.35) inset}
 .fvpx{font-size:15px;font-weight:800}
 .fvch{font-size:12.5px;font-weight:700}
 .fvliv{font-size:9.5px;font-weight:800;color:#16a34a;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);border-radius:99px;padding:0 5px;white-space:nowrap;letter-spacing:0}
+.fvliv.stale{color:#64748b;background:rgba(100,116,139,.12);border-color:rgba(100,116,139,.38)}
 .fvsc{font-size:14px;font-weight:800}
 .fvimg{width:100%;height:auto;display:block;border-radius:6px 6px 0 0;background:#fff}
 .fvsvg{background:#fff;border-radius:6px 6px 0 0;padding:2px 4px 0;overflow:hidden;
@@ -2835,7 +2836,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
     var j=LIVE.d, mins=ageMin();
     var when = mins<1 ? '啱啱' : (mins<90 ? Math.round(mins)+' 分鐘前' : '>90 分鐘（可能停更）');
     var ses = j.session==='regular'?'交易中': j.session==='pre'?'盤前':
-              j.session==='lunch'?'午休': j.session==='post'?'收市後':'休市';
+              j.session==='lunch'?'午休': j.session==='post'?'收市後': j.session==='overnight'?'隔夜':'休市';
     var dot = mins > 30 ? '🟡' : '🟢';
     el.textContent=dot+' '+ses+' · 報價 '+when+' · '+(j.count||0)+' 隻';
     el.className='pill mkt on '+(mins>30?'grey':'ok');
@@ -2845,7 +2846,7 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
   (window.__CARDS__||[]).forEach(function(r){ if(r&&r.ticker)byTkq[r.ticker]=r; });
   function apply(){
     var j=LIVE.d; if(!j||!j.quotes) return;
-    window.__LIVEQ__=j.quotes; window.__LIVETS__=j.ts;
+    window.__LIVEQ__=j.quotes; window.__LIVESESS__=j.session; window.__LIVETS__=j.ts;
     var n=0;
     document.querySelectorAll('.fvcard').forEach(function(c){
       var tk=c.getAttribute('data-chart'); var q=j.quotes[tk]; if(!q) return;
@@ -2867,9 +2868,15 @@ if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.va
         // 全部卡片用同一個「報價檔」時間（舊版用 q.t＝每隻股最後成交時間，所以隻隻唔同）
         var hm=fmtHm(new Date((j.ts||0)*1000).toISOString());
         var trade=fmtHm(q.t);
+        // 「舊」= 比報價檔本身再早 20 分鐘以上（唔用瀏覽器時鐘，避免時差／離線誤判）
+        var _gap=NaN;
+        try{ _gap=((j.ts*1000)-new Date(q.t).getTime())/60000; }catch(e){}
+        var _stale=!!q.stale || (isFinite(_gap) && _gap>20);
         b.textContent='● '+hm+' HKT';
+        b.className='fvliv'+(_stale?' stale':'');
         b.title='報價檔 '+hm+' HKT · 即時價 '+money(q.p)+
-                (trade&&trade!==hm?'\n此股最後成交：'+trade+' HKT（收市後成交少，成交時間會早啲）':'');
+                (trade&&trade!==hm?'\n此股最後成交：'+trade+' HKT（收市後成交少，成交時間會早啲）':'')+
+                (_stale?'\n⚠️ 暫時冇新成交（隔夜／延長時段或停牌），價位係上一次成交':'');
       }
       n++;
     });
@@ -2942,8 +2949,12 @@ function liveOhlc(r,s){
     var hm='';
     try{ hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour:'2-digit',
       minute:'2-digit',hour12:false}).format(new Date(((window.__LIVETS__||(j&&j.ts))||0)*1000||Date.now())); }catch(e){}
-    el.textContent='● 即時 · '+(hm||'')+' HKT';
-    el.title='分數／形態／指標用即時價重算（每 10 分鐘，未收市）· 收市後會回復相同結果';
+    var _s=window.__LIVESESS__||'';
+    var _tag=_s==='overnight'?'隔夜':(_s==='closed'?'收市':(_s==='post'?'收市後':(_s==='pre'?'盤前':'即時')));
+    el.textContent='● '+_tag+' · '+(hm||'')+' HKT';
+    el.title='分數／形態／指標用 '+(j&&j.generated||'')+' 嘅報價重算；'
+      +(_s==='closed'?'市場休市，數值會保持到下次開市':'每 ~10 分鐘更新一次')
+      +'（隔夜時段約 30 分鐘）';
     el.className='pill liv';
   }
   function apply(j){

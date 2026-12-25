@@ -66,6 +66,7 @@ def build(data_dir: Path, market: str) -> dict:
     live_path = data_dir / "live.json"
     live = json.loads(live_path.read_text(encoding="utf-8")) if live_path.exists() else {}
     quotes = live.get("quotes") or {}
+    session = live.get("session") or ""
 
     out: dict[str, dict] = {}
     miss = 0
@@ -92,6 +93,13 @@ def build(data_dir: Path, market: str) -> dict:
             base_t = analyze_technical(df0, {})
             base_p = detect_all(df0)
         except Exception:                        # noqa: BLE001
+            miss += 1
+            continue
+
+        # 隔夜時段（美東 20:00–04:00）：供應商多數未更新，報價只係上一日收市
+        # → 唔好加假 K 線，亦唔好覆蓋已收市嗰根（等真數據嚟到先算）
+        _qd0 = q.get("d")
+        if session == "overnight" and _qd0 and pd.Timestamp(str(_qd0)) <= df0.index[-1]:
             miss += 1
             continue
 
