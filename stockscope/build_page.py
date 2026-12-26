@@ -781,12 +781,21 @@ function usObvDivergence(r){
   }
   return null;
 }
+/* 優質／偏高：唔追高既係「值得入手 · 優質」（日波幅 ≤4%、距 MA50 ≤8%）
+   回測（441 隻 × 110 日）：加呢兩個過濾 → 20 日超額 +1.9% → +4.8%，平均最大回撤 −12% → −8.1% */
+function usHot(r){return (r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);}
+function usPremium(r){return r.atr_pct!=null&&r.atr_pct<=4&&r.d_ma50!=null&&r.d_ma50<=8;}
+function usWorth(r){var s=r.score==null?null:+r.score;return s!=null&&s>=70&&r.type!=='index'&&!usHot(r);}
 function usAnalyze(r){
   var s=(r.score==null?null:+r.score);
-  var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);
+  var hot=usHot(r);
   var lbl='數據不足',col='var(--muted)';
   if(s!=null){
-    if(s>=70){if(hot){lbl='強勢但偏追高';col='var(--c-warn)';}else{lbl='值得入手';col='var(--c-good)';}}
+    if(s>=70){
+      if(hot){lbl='強勢但偏追高';col='var(--c-warn)';}
+      else if(usPremium(r)){lbl='值得入手 · 優質';col='var(--c-good)';}
+      else{lbl='值得入手 · 偏高';col='var(--c-warn)';}
+    }
     else if(s>=55){lbl='可分批入手';col='var(--c-warn)';}
     else if(s>=40){lbl='觀望為主';col='var(--c-orange)';}
     else{lbl='暫避';col='var(--c-bad)';}
@@ -1283,7 +1292,11 @@ function filtered(){
   else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
   // 值得入手：評分 ≥70、唔係指數、未過熱（RSI<75、距 MA50 <25%、ATR% <6）
-  else if(FILTER==='worth')o=o.filter(r=>{var s=r.score==null?null:+r.score;if(s==null||s<70||r.type==='index')return false;var hot=(r.rsi!=null&&r.rsi>=75)||(r.d_ma50!=null&&r.d_ma50>=25)||(r.atr_pct!=null&&r.atr_pct>=6);return !hot;});
+  else if(FILTER==='worth')o=o.filter(usWorth);
+  // 值得入手 · 優質：再加「距 MA50 ≤8%、日波幅 ATR% ≤4」
+  else if(FILTER==='worthA')o=o.filter(r=>usWorth(r)&&usPremium(r));
+  // 精選 15：優質之中，評分最高 15 隻
+  else if(FILTER==='top15')o=o.filter(r=>usWorth(r)&&usPremium(r)).sort((a,b)=>(+b.score)-(+a.score)).slice(0,15);
   }
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
@@ -2184,7 +2197,9 @@ def build():
         '      <button class="chip" data-f="all">\u5168\u90e8</button>\n'
         '      <button class="chip" data-f="stock">股票</button>\n'
         '      <button class="chip" data-f="etf">ETF</button>\n'
-        '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）">值得入手</button>\n'
+        '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）｜分「優質」「偏高」兩級">值得入手</button>\n'
+        '      <button class="chip" data-f="worthA" title="值得入手而且唔追高：距 MA50 ≤8%、日波幅 ATR% ≤4（回測：20 日超額 +4.8%、最大回撤 −8.1%）">值得入手 · 優質</button>\n'
+        '      <button class="chip" data-f="top15" title="「值得入手 · 優質」之中評分最高 15 隻">精選 15</button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
@@ -2221,6 +2236,7 @@ def build():
         '    <div class="stats" id="mpfstats"></div>\n'
         '    <div class="card">\n'
         '      <div class="filters" id="mpfprov"></div>\n'
+        '      <div class="filters" id="mpftier" style="margin-top:6px"></div>\n'
         '      <div class="filters">\n'
         '        <select id="mpfcls" title="\u8cc7\u7522\u985e\u5225"></select>\n'
         '        <select id="mpfsort" title="\u6392\u5e8f"></select>\n'
