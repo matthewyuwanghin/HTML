@@ -1310,7 +1310,7 @@
     var tierHost = document.getElementById('mpftier');
     if (tierHost) {
       var nPrem = (tierPool('premium') || []).length, nTop = (tierPool('top15') || []).length;
-      var TIERS = [['all', '\u5168\u90e8'], ['premium', '\u503c\u5f97\u8cb7\u5165 \u00b7 \u512a\u8cea ' + nPrem],
+      var TIERS = [['all', '\u5168\u90e8'], ['premium', '\u503c\u5f97\u73fe\u50f9\u8cb7\u5165 \u00b7 \u512a\u8cea ' + nPrem],
                    ['top15', '\u7cbe\u9078 15']];
       tierHost.innerHTML = TIERS.map(function (t) {
         return '<button class="chip' + (S.tier === t[0] ? ' on' : '') + '" data-tier="' + t[0] + '"' +
