@@ -2,7 +2,7 @@
   'use strict';
 
   var MD = window.__MPF__ || null;
-  var S = { prov: 'all', cls: 'all', q: '', sort: 'y25' };
+  var S = { prov: 'all', cls: 'all', q: '', sort: 'y25', tier: 'all' };
   try {
     var ls = localStorage.getItem('ss_mpf');
     if (ls) { var o = JSON.parse(ls); for (var k in o) if (k in S) S[k] = o[k]; }
@@ -43,6 +43,19 @@
     return v >= 78 ? 'var(--green)' : v >= 68 ? 'var(--cyan)' : v >= 55 ? 'var(--amber)' : 'var(--red)';
   }
   function T(f) { return f && f.tech ? f.tech : null; }
+  /* 優質／偏高：唔追高既係「優質」（距 MA50 ≤8%、年波幅 <25%） */
+  function mpfHot(f) {
+    var t = T(f); if (!t) return false;
+    return (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
+  }
+  function mpfWorth(f) {
+    var t = T(f); if (!t || t.monthly || t.score == null) return false;
+    return t.score >= 70 && !mpfHot(f);
+  }
+  function mpfPremium(f) {
+    var t = T(f); if (!t || t.monthly) return false;
+    return t.dma50 != null && t.dma50 <= 8 && (t.vol == null || t.vol < 25);
+  }
   /* MPF 冇即時價：每隻基金一日只公布一次 NAV（有時 T+1 先出）
      → 卡片標「● NAV MM-DD」，超過 7 日未更新就轉紅提醒 */
   function navAge(d) {
@@ -224,9 +237,22 @@
     name: { lbl: '\u540d\u7a31 A\u2192Z', dir: 1, get: function (f) { return String(f.name || ''); }, str: true }
   };
 
+  /* MPF 分數分佈同股票唔同（好多債券／貨幣基金，中位只 41 分），
+     所以「精選 15」= 全部基金評分最高 15 隻；「優質」跟美股同一條規則 */
+  function tierPool(kind) {
+    var all = ((MD && MD.funds) || []).filter(function (f) {
+      var t = T(f); return inScope(f.provider) && t && !t.monthly && t.score != null;
+    }).sort(function (a, b) { return (T(b).score || 0) - (T(a).score || 0); });
+    if (kind === 'premium') return all.filter(function (f) { return mpfWorth(f) && mpfPremium(f); });
+    if (kind === 'top15') return all.slice(0, 15);
+    return null;
+  }
+  function tierKeep() { return (!S.tier || S.tier === 'all') ? null : tierPool(S.tier); }
   function rows() {
     var list = (MD && MD.funds) || [], i0;
     for (i0 = 0; i0 < list.length; i0++) list[i0]._i = i0;
+    var keep = tierKeep();
+    if (keep) { var kl = keep; list = list.filter(function (f) { return kl.indexOf(f) >= 0; }); }
     return list.filter(function (f) {
       if (!inScope(f.provider)) return false;
       if (S.prov !== 'all' && String(f.provider) !== S.prov) return false;
@@ -833,7 +859,11 @@
       var s = t.score;
       hot = (t.rsi != null && t.rsi >= 75) || (t.dma50 != null && t.dma50 >= 20);
       if (s != null) {
-        if (s >= 70) { lbl = hot ? '強勢但偏追高' : '值得現價買入'; col = hot ? 'var(--c-warn)' : 'var(--c-good)'; }
+        if (s >= 70) {
+          if (hot) { lbl = '強勢但偏追高'; col = 'var(--c-warn)'; }
+          else if (mpfPremium(f)) { lbl = '值得現價買入 · 優質'; col = 'var(--c-good)'; }
+          else { lbl = '值得現價買入 · 偏高'; col = 'var(--c-warn)'; }
+        }
         else if (s >= 55) { lbl = '可分批買入'; col = 'var(--c-warn)'; }
         else if (s >= 40) { lbl = '先觀望'; col = 'var(--c-orange)'; }
         else { lbl = '暫避'; col = 'var(--c-bad)'; }
@@ -1273,6 +1303,26 @@
         b.onclick = function () {
           host.querySelectorAll('.chip').forEach(function (x) { x.classList.remove('on'); });
           b.classList.add('on'); S.prov = b.dataset.p; save(); draw();
+        };
+      });
+    }
+    /* 評級 chips：全部 / 值得現價買入 · 優質 / 精選 15 */
+    var tierHost = document.getElementById('mpftier');
+    if (tierHost) {
+      var nPrem = (tierPool('premium') || []).length, nTop = (tierPool('top15') || []).length;
+      var TIERS = [['all', '\u5168\u90e8'], ['premium', '\u503c\u5f97\u8cb7\u5165 \u00b7 \u512a\u8cea ' + nPrem],
+                   ['top15', '\u7cbe\u9078 15']];
+      tierHost.innerHTML = TIERS.map(function (t) {
+        return '<button class="chip' + (S.tier === t[0] ? ' on' : '') + '" data-tier="' + t[0] + '"' +
+          (t[0] === 'premium' ? ' title="\u8a55\u5206 \u226570\u3001\u672a\u904e\u71b1\uff0c\u800c\u4e14\u8ddd MA50 \u22648%\u3001\u5e74\u6ce2\u5e45 <25%"' : '') +
+          (t[0] === 'top15' ? ' title="\u300c\u512a\u8cea\u300d\u4e4b\u4e2d\u8a55\u5206\u6700\u9ad8 15 \u96bb"' : '') +
+          '>' + t[1] + '</button>';
+      }).join('');
+      tierHost.querySelectorAll('.chip').forEach(function (b) {
+        b.onclick = function () {
+          S.tier = b.dataset.tier || 'all'; save();
+          tierHost.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+          draw();
         };
       });
     }
