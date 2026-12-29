@@ -1830,6 +1830,48 @@ function liveOhlc(r,s){
   pull(); setInterval(pull, 300000);
 })();
 
+/* ===== 回到頂部：桌面同手機都有（右下角，捲過 600px 才出現）===== */
+(function(){
+  if(document.getElementById('btt')) return;
+  var st=document.createElement('style');
+  st.textContent=
+    '.btt{position:fixed;right:18px;bottom:18px;z-index:180;width:44px;height:44px;'+
+    'border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--text);'+
+    'display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;'+
+    'box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;visibility:hidden;transform:translateY(8px);'+
+    'transition:opacity .18s ease,transform .18s ease,visibility .18s}'+
+    '.btt svg{width:20px;height:20px;display:block}'+
+    '.btt.on{opacity:1;visibility:visible;transform:none}'+
+    '.btt:hover{border-color:#5b8def;color:#5b8def}'+
+    '.btt:active{transform:scale(.94)}'+
+    '.btt:focus-visible{outline:2px solid #5b8def;outline-offset:2px}'+
+    '@media (max-width:640px){.btt{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));'+
+    'width:46px;height:46px}.btt svg{width:22px;height:22px}}'+
+    '@media (prefers-reduced-motion:reduce){.btt{transition:none}}';
+  document.head.appendChild(st);
+  var b=document.createElement('button');
+  b.id='btt'; b.className='btt'; b.type='button';
+  b.setAttribute('aria-label','回到頂部'); b.title='回到頂部';
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" '+
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+    '<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
+  document.body.appendChild(b);
+  var ticking=false;
+  function upd(){
+    ticking=false;
+    var y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;
+    b.classList.toggle('on', y>600);
+  }
+  function onScroll(){ if(ticking) return; ticking=true; if(window.requestAnimationFrame) requestAnimationFrame(upd); else setTimeout(upd,100); }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll, {passive:true});
+  b.addEventListener('click', function(){
+    try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e){ window.scrollTo(0,0); }
+    b.blur();
+  });
+  upd();
+})();
+
 """
 
 
