@@ -46,14 +46,14 @@ def _mpf_css() -> str:
 
 
 def _macd_neg_count(d) -> int:
-    """數幾多隻股票嘅 MACD 線 < 0（12 日 EMA − 26 日 EMA 為負，即跌穿 0 軸）
-    ——「MACD 線 < 0」chip 上嘅數字。"""
+    """數幾多隻股票嘅 MACD 柱狀（histogram）< 0，即 MACD 線低於訊號線
+    ——「MACD 柱狀 < 0」chip 上嘅數字。"""
     n = 0
     for r in d.get("rows") or []:
         if r.get("type") == "index":
             continue
-        m = (r.get("ohlc") or {}).get("m") or []
-        if m and m[-1] is not None and m[-1] < 0:
+        mh = (r.get("ohlc") or {}).get("mh") or []
+        if mh and mh[-1] is not None and mh[-1] < 0:
             n += 1
     return n
 
@@ -1309,8 +1309,8 @@ function filtered(){
   else if(FILTER==='worthA')o=o.filter(r=>usWorth(r)&&usPremium(r));
   // 精選 15：優質之中，評分最高 15 隻
   else if(FILTER==='top15')o=o.filter(r=>usWorth(r)&&usPremium(r)).sort((a,b)=>(+b.score)-(+a.score)).slice(0,15);
-  // MACD 線 < 0：12 日 EMA − 26 日 EMA 為負（跌穿 0 軸），慢勢偏淡
-  else if(FILTER==='macdneg')o=o.filter(function(r){var m=r&&r.ohlc&&r.ohlc.m;return !!m&&m.length&&m[m.length-1]!=null&&m[m.length-1]<0;});
+  // MACD 柱狀 < 0：MACD 線低於訊號線（柱狀 histogram 為負），短線偏淡
+  else if(FILTER==='macdneg')o=o.filter(function(r){var mh=r&&r.ohlc&&r.ohlc.mh;return !!mh&&mh.length&&mh[mh.length-1]!=null&&mh[mh.length-1]<0;});
   }
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
@@ -2257,7 +2257,7 @@ def build():
         '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）｜分「優質」「偏高」兩級">值得入手</button>\n'
         '      <button class="chip" data-f="worthA" title="值得入手而且唔追高：距 MA50 ≤8%、日波幅 ATR% ≤4（回測：20 日超額 +4.8%、最大回撤 −8.1%）">值得入手 · 優質</button>\n'
         '      <button class="chip" data-f="top15" title="「值得入手 · 優質」之中評分最高 15 隻">精選 15</button>\n'
-        f'      <button class="chip" data-f="macdneg" title="只顯示 MACD 線 &lt; 0：12 日 EMA − 26 日 EMA 為負（跌穿 0 軸）。數字＝今日幾多隻">MACD 線 &lt; 0<b style="font-weight:800;opacity:.65;margin-left:5px">{macd_neg_n}</b></button>\n'
+        f'      <button class="chip" data-f="macdneg" title="只顯示 MACD 柱狀 &lt; 0：MACD 線低於訊號線（負柱，包括「改善」同「惡化」）。數字＝今日幾多隻">MACD 柱狀 &lt; 0<b style="font-weight:800;opacity:.65;margin-left:5px">{macd_neg_n}</b></button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
