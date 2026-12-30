@@ -1,5 +1,7 @@
 # MACD 負訊號 filter — DEMO
 
+> **狀態：已上 production（PR #39）。之後定義改為「MACD 線 < 0」；本 demo 仍然示範舊嘅「柱狀 < 0」。**
+
 **未上 production。** 只加一個 chip，冇其他改動。
 
 ## 點跑
