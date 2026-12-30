@@ -131,6 +131,38 @@ font-family:inherit;white-space:nowrap}
 input[type=search]{flex:1;min-width:130px;padding:6px 11px;border-radius:7px;
 border:1px solid var(--line);background:var(--bg);color:var(--text);
 font-family:inherit;font-size:11.5px}
+/* ===== 搜尋列：圖示／清除／快捷鍵提示／結果數 ===== */
+.searchwrap{position:relative;display:flex;align-items:center;flex:1 1 190px;min-width:150px}
+.searchwrap input[type=search]{width:100%;padding-left:27px;padding-right:60px}
+.s-ico{position:absolute;left:9px;top:50%;transform:translateY(-50%);
+width:12px;height:12px;color:var(--faint);pointer-events:none}
+.s-kbd{position:absolute;right:31px;top:50%;transform:translateY(-50%);
+font-size:9.5px;font-weight:800;color:var(--faint);border:1px solid var(--line);
+border-radius:4px;padding:0 4px;line-height:1.5;pointer-events:none}
+.s-clr{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:21px;height:21px;
+padding:0;border:0;background:none;color:var(--faint);font-size:13px;line-height:1;
+cursor:pointer;display:none;font-family:inherit}
+.s-clr.on{display:block}
+.s-clr:hover{color:var(--text)}
+.s-cnt{font-size:11px;font-weight:700;color:var(--faint);white-space:nowrap}
+.s-cnt b{color:var(--text)}
+.s-bar{display:none;gap:9px;align-items:center;padding:7px 13px;font-size:11px;color:var(--muted);
+background:rgba(91,141,239,.08);border-bottom:1px solid var(--line)}
+.s-bar.on{display:flex}
+.s-bar b{color:var(--text)}
+.s-bar button{margin-left:auto;font-family:inherit;font-size:10.5px;font-weight:800;cursor:pointer;
+border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:6px;padding:3px 9px}
+.s-bar button:hover{border-color:#5b8def;color:var(--text)}
+input[type=search]:focus{border-color:#5b8def;box-shadow:0 0 0 3px rgba(91,141,239,.16);outline:none}
+#body .q-sel{outline:2px solid #5b8def;outline-offset:2px}
+@media(hover:none){.s-kbd{display:none}}
+@media(max-width:640px){
+  .searchwrap{order:-2;flex:1 1 100%;min-width:0}
+  .filters .s-cnt{order:-1}
+  .filters input[type=search]{font-size:16px}
+  .s-kbd{display:none}
+  .viewtog{margin-left:0}
+}
 #sssSort{font-family:inherit;font-size:11.5px;padding:6px 9px;border-radius:7px;
 border:1px solid var(--line);background:var(--bg);color:var(--text);cursor:pointer}
 table{width:100%;border-collapse:collapse}
@@ -906,29 +938,36 @@ function sc(v){return v>=78?'var(--green)':v>=68?'var(--cyan)':v>=55?'var(--ambe
 function gcls(g){return (g==='A'||g==='B'||g==='C'||g==='D'||g==='F')?g:'q'}
 function filtered(){
   let o=DATA.rows||[];
-  if(FILTER==='stock')o=o.filter(r=>r.type==='stock');
-  else if(FILTER==='etf')o=o.filter(r=>r.type==='etf');
-  else if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
-  else if(FILTER==='20p')o=o.filter(r=>(r.pattern_count||0)>=20);
+  if(FILTER==='10p')o=o.filter(r=>(r.pattern_count||0)>=10);
   // 值得入手：評分 ≥70、唔係指數、未過熱（RSI<75、距 MA50 <25%、ATR% <6）
   else if(FILTER==='worth')o=o.filter(usWorth);
-  // 值得入手 · 優質：再加「距 MA50 ≤8%、日波幅 ATR% ≤4」
-  else if(FILTER==='worthA')o=o.filter(r=>usWorth(r)&&usPremium(r));
   // 精選 15：優質之中，評分最高 15 隻
   else if(FILTER==='top15')o=o.filter(r=>usWorth(r)&&usPremium(r)).sort((a,b)=>(+b.score)-(+a.score)).slice(0,15);
   // MACD 柱狀 < 0：MACD 線低於訊號線（柱狀 histogram 為負），短線偏淡
   else if(FILTER==='macdneg')o=o.filter(function(r){var mh=r&&r.ohlc&&r.ohlc.mh;return !!mh&&mh.length&&mh[mh.length-1]!=null&&mh[mh.length-1]<0;});
-  if(Q){const q=Q.normalize('NFKC').toLowerCase();o=o.filter(r=>{
-    const code=(r.ticker||'').split('.')[0].toUpperCase();
-    const hay=((r.ticker||'')+' '+(r.name||'')+' '+(ALIAS[code]||[]).join(' ')).normalize('NFKC').toLowerCase();
-    return hay.includes(q);})}
+  if(Q){
+    const qn=(Q.normalize?Q.normalize('NFKC'):Q).toLowerCase().trim();
+    const qc=qn.replace(/\s+/g,'');
+    o=o.filter(function(r){
+      var al=(typeof ALIAS!=='undefined'&&ALIAS[(r.ticker||'').split('.')[0].toUpperCase()])||[];
+      var hay=((r.ticker||'')+' '+(r.name||'')+' '+al.join(' '));
+      hay=(hay.normalize?hay.normalize('NFKC'):hay).toLowerCase();
+      return hay.indexOf(qn)>=0||hay.replace(/\s+/g,'').indexOf(qc)>=0;
+    });
+  }
   const k=SORT.key,d=SORT.dir;
-  return [...o].sort((a,b)=>{
+  const arr=[...o].sort((a,b)=>{
     let x=a[k],y=b[k];
     if(x==null)return 1;if(y==null)return -1;
     if(typeof x==='string')return x.localeCompare(y)*d;
     return (x-y)*d;
   });
+  if(Q){          // 代號完全匹配排第一
+    const qx=(Q.normalize?Q.normalize('NFKC'):Q).toLowerCase().trim();
+    const i=arr.findIndex(r=>(r.ticker||'').toLowerCase()===qx);
+    if(i>0)arr.unshift(arr.splice(i,1)[0]);
+  }
+  return arr;
 }
 // 形態名 → 分類（用嚟上色）
 var PATTERN_ZH = {"Triangle Ascending":"上升三角形","Horizontal S/R Breakout":"水平阻力突破","Wedge Up":"上升楔形","Channel Up":"上升通道","Cup and Handle":"杯柄形態","Double Bottom":"雙底（W底）","Inverse Head and Shoulders":"倒頭肩底","Bull Flag":"牛旗","Bull Pennant":"牛三角旗","Rounding Bottom":"圓弧底","Triple Bottom":"三重底","Golden Cross":"黃金交叉","Price Above MAs":"價格高於均線","MA Bullish Alignment":"均線多頭排列","EMA Crossover":"EMA 交叉","MACD Bullish":"MACD 多頭","MACD Crossover":"MACD 交叉","MACD Histogram Rising":"MACD 柱狀圖上升","RSI Bullish":"RSI 多頭區","RSI Breakout":"RSI 突破 50","Stochastic Bullish":"隨機指標多頭","ADX Strong Uptrend":"ADX 強勢上升","Higher Highs Higher Lows":"更高高點更高低點","Parabolic SAR Bullish":"SAR 多頭","Volume Breakout":"放量突破","OBV Rising":"OBV 上升","A/D Bullish":"積累線上升","VPT Bullish":"量價趨勢上升","Bollinger Squeeze Breakout":"布林帶突破","Keltner Breakout":"肯特納通道突破","ATR Expansion":"ATR 擴張","Bullish Engulfing":"看漲吞噬","Morning Star":"晨星","Hammer":"錘子線","Three White Soldiers":"三白兵","Bullish Harami":"看漲孕線","Piercing Line":"穿刺線","52-Week High Breakout":"52週新高突破","Consolidation Breakout":"整理區突破","Pullback to Support":"回測支撐","Uptrend":"上升趨勢","Price Rising":"價格上升","Above 20 MA":"高於 20 日均線","Above 50 MA":"高於 50 日均線","Positive Momentum":"正向動能"};
@@ -1536,7 +1575,22 @@ if(smaTog){
 
 function draw(){
   const rows=filtered();
-  if(!rows.length){$('#body').innerHTML='<div style="padding:40px;text-align:center;color:var(--faint)">\u6c92\u7b26\u5408\u689d\u4ef6\u5605\u80a1\u7968</div>';return}
+  window.__NROWS__=rows.length;window.__ROWS__=rows;if(window.__qUI)window.__qUI();
+  if(!rows.length){
+    $('#body').innerHTML='<div style="padding:40px;text-align:center;color:var(--faint)">'
+      +(Q?('搵唔到「<b style="color:var(--text)">'+Q.replace(/[&<>]/g,'')+'</b>」'
+        +'<div style="margin-top:8px;font-size:11.5px">試下代號（例如 7203）或者公司名一部分</div>'
+        +'<button type="button" class="chip" id="qempty" style="margin-top:13px">✕ 清除搜尋</button>')
+        :'冇符合條件嘅股票')+'</div>';
+    const _qe=$('#qempty');
+    if(_qe)_qe.onclick=function(){
+      const _i=$('#q'); if(_i)_i.value='';
+      Q='';
+      try{const _u=new URL(location.href);_u.searchParams.delete('q');
+        history.replaceState(null,'',_u.pathname+(_u.search||'')+_u.hash);}catch(e){}
+      draw(); if(_i)_i.focus();
+    };
+    return}
   if(VIEW==='cards'){drawCards(rows);return}
   $('#body').classList.remove('cards');
   const ar=k=>SORT.key===k?(SORT.dir<0?' \u25be':' \u25b4'):'';
@@ -1583,6 +1637,9 @@ function draw(){
 }
 /* 舊版存過 fresh/safe 等已刪嘅篩選 → 自動回落 10+ 形態，唔會出現「冇 chip 亮住」 */
 if(!document.querySelector('.chip[data-f="'+FILTER+'"]')) FILTER='10p';
+/* 舊版 chip（已刪）留喺 localStorage 嘅值 → 回落 10p */
+if(!document.querySelector('.chip[data-f="'+FILTER+'"]')){FILTER='10p';
+  try{localStorage.setItem('ss_filter',FILTER)}catch(e){}}
 document.querySelectorAll('.chip[data-f]').forEach(b=>{
   b.classList.toggle('on', b.dataset.f===FILTER);
   b.onclick=()=>{document.querySelectorAll('.chip[data-f]').forEach(x=>x.classList.remove('on'));
@@ -1614,8 +1671,88 @@ document.querySelectorAll('.viewtog button').forEach(b=>{
     draw();
   };
 });
-let qt;
-if($('#q'))$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value.trim();draw()},180)};
+/* ===== 搜尋：⌘/Ctrl+K 或 / 聚焦、Esc 清除、結果數、↑↓ 選取、Enter 開圖、?q= ===== */
+(function(){
+  const inp=$('#q'); if(!inp) return;
+  const clr=$('#qclr'), cnt=$('#qcnt'), bar=$('#qbar'), btx=$('#qbar-txt'), bcl=$('#qbar-clr');
+  let sel=-1;
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,
+    c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rws=()=>window.__ROWS__||window.__CARDS__||[];
+  const pickRow=t=>document.querySelector('#body .fvcard[data-chart="'+t+'"]')
+    ||document.querySelector('#body tr[data-t="'+t+'"]');
+  function clearSel(){document.querySelectorAll('#body .q-sel').forEach(el=>el.classList.remove('q-sel'));}
+  function syncUrl(v){
+    try{
+      const u=new URL(location.href);
+      if(v) u.searchParams.set('q',v); else u.searchParams.delete('q');
+      history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);
+    }catch(e){}
+  }
+  function paint(){
+    const n=window.__NROWS__||0, on=!!Q;
+    if(cnt) cnt.innerHTML=on?('<b>'+n+'</b> 個結果'):'';
+    if(clr) clr.classList.toggle('on', !!inp.value);
+    if(bar){
+      bar.classList.toggle('on',on);
+      if(on) btx.innerHTML='搜尋「<b>'+esc(Q)+'</b>」· <b>'+n+'</b> 個結果'
+        +' · chip 篩選暫停（撳 chip 會清搜尋）';
+    }
+    if(!on) clearSel();
+  }
+  window.__qUI=paint;
+  function setQ(v,redraw){Q=v;syncUrl(v);if(redraw)draw();paint();}
+  let t0=0;
+  inp.addEventListener('input',()=>{
+    if(clr) clr.classList.toggle('on',!!inp.value);
+    clearTimeout(t0);
+    t0=setTimeout(()=>setQ(inp.value.trim(),true),180);
+  });
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(inp.value){inp.value='';setQ('',true);} else inp.blur();
+      return;
+    }
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const r=rws(); if(!r.length) return;
+      const row=r[(sel>=0&&r[sel])?sel:0];
+      const tk=row&&row.ticker; if(!tk) return;
+      if(typeof openChart==='function') openChart(tk);
+      return;
+    }
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      const r=rws(); if(!r.length) return;
+      e.preventDefault();
+      if(sel<0) sel=(e.key==='ArrowDown')?0:r.length-1;
+      else sel=Math.max(0,Math.min(r.length-1,sel+(e.key==='ArrowDown'?1:-1)));
+      clearSel();
+      const el=pickRow((r[sel]||{}).ticker||'');
+      if(el){el.classList.add('q-sel');el.scrollIntoView({block:'center'});}
+    }
+  });
+  document.addEventListener('keydown',e=>{
+    const t=e.target||{}, tag=(t.tagName||'').toLowerCase();
+    const typing=tag==='input'||tag==='textarea'||tag==='select'||!!t.isContentEditable;
+    if((e.key==='k'||e.key==='K')&&(e.metaKey||e.ctrlKey)){
+      e.preventDefault();inp.focus();inp.select();return;}
+    if(e.key==='/'&&!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+      e.preventDefault();inp.focus();inp.select();}
+  });
+  /* 撳 chip 之前先清搜尋（capture 階段），令 chip 即刻生效、唔會「撳完冇反應」 */
+  document.addEventListener('click',e=>{
+    const b=e.target&&e.target.closest&&e.target.closest('.chip[data-f]');
+    if(!b||!Q) return;
+    inp.value='';Q='';syncUrl('');
+  },true);
+  if(clr) clr.onclick=()=>{inp.value='';setQ('',true);inp.focus();};
+  if(bcl) bcl.onclick=()=>{inp.value='';setQ('',true);inp.focus();};
+  let initq='';
+  try{initq=(new URLSearchParams(location.search).get('q')||'').slice(0,48);}catch(e){}
+  if(initq){inp.value=initq;Q=initq;}
+  paint();
+})();
 (function init(){
   DATA=window.__DATA__;
   const rows=DATA.rows||[];
@@ -1957,18 +2094,24 @@ def build():
         '      <button class="chip" id="smatog" title="顯示／隱藏 SMA 20/50/200 均線（預設隱藏，個圖清爽啲）">均線</button>\n'
         '      <button class="chip on" data-f="10p">10+ 形態</button>\n'
         '      <button class="chip" data-f="all">\u5168\u90e8</button>\n'
-        '      <button class="chip" data-f="stock">股票</button>\n'
-        '      <button class="chip" data-f="etf">ETF</button>\n'
         '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）｜分「優質」「偏高」兩級">值得入手</button>\n'
-        '      <button class="chip" data-f="worthA" title="值得入手而且唔追高：距 MA50 ≤8%、日波幅 ATR% ≤4">值得入手 · 優質</button>\n'
-        '      <button class="chip" data-f="top15" title="「值得入手 · 優質」之中評分最高 15 隻">精選 15</button>\n'
+        '      <button class="chip" data-f="top15" title="評分 ≥70、未過熱、距 MA50 ≤8%、ATR% ≤4 之中評分最高 15 隻">精選 15</button>\n'
         f'      <button class="chip" data-f="macdneg" title="只顯示 MACD 柱狀 &lt; 0：MACD 線低於訊號線（負柱，包括「改善」同「惡化」）。數字＝今日幾多隻">MACD 柱狀 &lt; 0<b style="font-weight:800;opacity:.65;margin-left:5px">{macd_neg_n}</b></button>\n'
-        '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
-        '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
+        '      <div class="searchwrap">'
+        '<svg class="s-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" '
+        'stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>'
+        '<input type="search" id="q" placeholder="搜尋代號或公司名…" aria-label="搜尋股票代號或公司名" '
+        'inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" '
+        'autocorrect="off" spellcheck="false">'
+        '<kbd class="s-kbd" aria-hidden="true">/</kbd>'
+        '<button type="button" class="s-clr" id="qclr" aria-label="清除搜尋" title="清除搜尋（Esc）">✕</button>'
+        '</div>\n'
+        '      <span class="s-cnt" id="qcnt" aria-live="polite"></span>\n'
         '      <div class="viewtog"><button data-v="cards" class="on">\u5716\u5361</button>'
         '<button data-v="table">\u8868\u683c</button></div>\n'
         '    </div>\n'
+        '    <div class="s-bar" id="qbar"><span id="qbar-txt"></span>''<button type="button" id="qbar-clr">✕ 清除搜尋</button></div>\n'
         '    <div class="chart-hint">\u25b6 \u64b3\u4e00\u4e0b\u8d70\u52e2\u5716\u653e\u5927\uff0c\u7747\u5b8c\u6574 K \u7dda + \u6210\u4ea4\u91cf + MACD\uff08\u684c\u9762\uff1a\u6ed1\u9f20\u79fb\u4e0a\u5716\u4e5f\u53ef\u653e\u5927\uff09</div>\n'
         '    <div id="body"></div>\n'
         '  </div>\n'
