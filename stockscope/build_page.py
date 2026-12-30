@@ -45,6 +45,17 @@ def _mpf_css() -> str:
     return ""
 
 
+def _macd_neg_count(d) -> int:
+    """數幾多隻股票嘅 MACD 柱狀（histogram）< 0 ——「負訊號」chip 上嘅數字。"""
+    n = 0
+    for r in d.get("rows") or []:
+        if r.get("type") == "index":
+            continue
+        mh = (r.get("ohlc") or {}).get("mh") or []
+        if mh and mh[-1] is not None and mh[-1] < 0:
+            n += 1
+    return n
+
 def _load_signals_stats() -> str:
     """讀 signals_stats.json（補充訊號回測：RSI/MA50交叉/OBV背離等），畀面板顯示歷史勝率；冇檔就 null。"""
     try:
@@ -1297,6 +1308,8 @@ function filtered(){
   else if(FILTER==='worthA')o=o.filter(r=>usWorth(r)&&usPremium(r));
   // 精選 15：優質之中，評分最高 15 隻
   else if(FILTER==='top15')o=o.filter(r=>usWorth(r)&&usPremium(r)).sort((a,b)=>(+b.score)-(+a.score)).slice(0,15);
+  // MACD 負訊號：MACD 線低於訊號線（柱狀 <0），包括「改善」「惡化」
+  else if(FILTER==='macdneg')o=o.filter(function(r){var mh=r&&r.ohlc&&r.ohlc.mh;return !!mh&&mh.length&&mh[mh.length-1]!=null&&mh[mh.length-1]<0;});
   }
   if(Q){const q=Q.toLowerCase();o=o.filter(r=>(r.ticker||'').toLowerCase().includes(q)||(r.name||'').toLowerCase().includes(q))}
   const k=SORT.key,d=SORT.dir;
@@ -2189,6 +2202,7 @@ def build():
         d.get("asof") or d.get("date"), "America/New_York", (16, 0),
         "⚠️ 盤中數據：交易時段內抓取，尚未收市，價格會變"))
     payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    macd_neg_n = _macd_neg_count(d)
     mpf_json, mpf_n, mpf_sch = _load_mpf()
     mpf_prov = 3
     signals_stats = _load_signals_stats()
@@ -2242,6 +2256,7 @@ def build():
         '      <button class="chip" data-f="worth" title="評分 ≥70 且未過熱（RSI 少過 75、距 MA50 少過 25%、ATR% 少過 6）｜分「優質」「偏高」兩級">值得入手</button>\n'
         '      <button class="chip" data-f="worthA" title="值得入手而且唔追高：距 MA50 ≤8%、日波幅 ATR% ≤4（回測：20 日超額 +4.8%、最大回撤 −8.1%）">值得入手 · 優質</button>\n'
         '      <button class="chip" data-f="top15" title="「值得入手 · 優質」之中評分最高 15 隻">精選 15</button>\n'
+        f'      <button class="chip" data-f="macdneg" title="只顯示 MACD 負訊號：MACD 線低於訊號線（柱狀 &lt; 0），包括「改善」同「惡化」。數字＝今日幾多隻">MACD 負訊號<b style="font-weight:800;opacity:.65;margin-left:5px">{macd_neg_n}</b></button>\n'
         '      <button class="chip" data-f="20p">20+ 形態</button>\n'
         '      <select id="sssSort" title="\u6392\u5e8f" style="margin-left:auto"></select>\n'
         '      <input type="search" id="q" placeholder="搜尋代號或公司名…">\n'
