@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
 """生成 StockScope 靜態網頁（讀 data/latest.json）。"""
-
 from __future__ import annotations
-
-# --- 舊網域 → 新網域跳轉（見 repo root site_redirect.py）---
-import os as _os_r, sys as _sys_r
-_here_r = _os_r.path.dirname(_os_r.path.abspath(__file__))
-for _p_r in (_here_r, _os_r.path.dirname(_here_r)):
-    if _os_r.path.isfile(_os_r.path.join(_p_r, "site_redirect.py")):
-        _sys_r.path.insert(0, _p_r)
-        break
-from site_redirect import apply_redirect as _apply_redirect
-# --- end ---
 
 import html
 import json
@@ -2486,7 +2475,6 @@ def build():
         f'<script>{_mpf_js()}</script>\n'
         '</body>\n</html>\n'
     )
-    page = _apply_redirect(page, "stockscope/")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page, encoding="utf-8")
     print(f"✅ 已生成 {OUT.name}  ({OUT.stat().st_size / 1024:.0f} KB)")
