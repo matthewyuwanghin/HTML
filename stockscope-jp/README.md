@@ -1,6 +1,6 @@
 # StockScope JP — 日股版（獨立新站）
 
-由 `https://matthewyuwanghin.github.io/HTML/stockscope/index.html` 嘅美股 StockScope **clone 出嚟嘅另一個網站**，改做日股版。
+由 `https://matthewyuyu.github.io/HTML/stockscope/index.html` 嘅美股 StockScope **clone 出嚟嘅另一個網站**，改做日股版。
 
 > ✅ **美股原站完全唔郁**：`stockscope/` 目錄、入面嘅 `index.html`、`data/`、`.github/workflows/stockscope.yml` 一律保持原狀。
 > 日股版放喺新目錄 **`stockscope-jp/`**，兩邊各自有自己嘅資料同 workflow，唔會互相覆寫。
@@ -9,8 +9,8 @@
 
 | 版本 | URL |
 |---|---|
-| 美股（保留） | https://matthewyuwanghin.github.io/HTML/stockscope/index.html |
-| 日股（新） | https://matthewyuwanghin.github.io/HTML/stockscope-jp/index.html |
+| 美股（保留） | https://matthewyuyu.github.io/HTML/stockscope/index.html |
+| 日股（新） | https://matthewyuyu.github.io/HTML/stockscope-jp/index.html |
 
 ## 呢版包啲乜
 

@@ -6,7 +6,18 @@ history for ordinary equity, REIT and exchange-traded products: Yahoo Finance
 chart endpoint. Other products (bonds, derivative warrants, CBBCs, etc.) stay in
 this directory but have dividend fields marked not applicable.
 """
+
 from __future__ import annotations
+
+# --- 舊網域 → 新網域跳轉（見 repo root site_redirect.py）---
+import os as _os_r, sys as _sys_r
+_here_r = _os_r.path.dirname(_os_r.path.abspath(__file__))
+for _p_r in (_here_r, _os_r.path.dirname(_here_r)):
+    if _os_r.path.isfile(_os_r.path.join(_p_r, "site_redirect.py")):
+        _sys_r.path.insert(0, _p_r)
+        break
+from site_redirect import apply_redirect as _apply_redirect
+# --- end ---
 
 import concurrent.futures
 import datetime as dt
@@ -331,6 +342,7 @@ def main() -> int:
         quote_ok, quote_total = enrich_quotes(securities, skip_quotes=skip_quotes)
         rows = compact_rows(securities)
         content = build_html(rows, quote_ok, quote_total, asof)
+        content = _apply_redirect(content, "hk_dividen.html")
         OUTPUT.write_text(content, encoding="utf-8")
         print(f"Wrote {OUTPUT}: {len(rows)} rows; quote coverage {quote_ok}/{quote_total} eligible codes", flush=True)
         return 0
