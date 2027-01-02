@@ -51,6 +51,16 @@ GitHub 舊用戶名釋放之後，用**另一個 GitHub 帳號**註冊返 `matth
 每頁都係 `<script>location.replace("https://matthewyuyu.github.io" + location.pathname + …)</script>`
 ＋ `<noscript>` meta refresh fallback，所以連 query string / `#anchor` 都會保留。
 
+## 方法 0：網頁上載（最快，唔使裝 git、唔使開 terminal）
+
+1. 用新 GitHub 帳號（用戶名 = `matthewyuwanghin`）開 repo：**New repository** → Repository name 打 **`HTML`** → Public → Create
+2. 喺空 repo 頁面揀 **uploading an existing file**
+3. 打開電腦上呢個 folder（`preview/old-domain-redirect`），**全選所有檔案同兩個資料夾**（`hk_dividen.html`、`index.html`、`404.html`、`pattern_scan_report.html`、`pattern_scan_report_1.html`、`.nojekyll`、`stockscope/`、`stockscope-jp/`）→ 拖入瀏覽器 → **Commit changes**
+4. Repo → **Settings** → 左邊 **Pages** → Source: **Deploy from a branch** → Branch: **main** / **/(root)** → **Save**
+5. 等 30–60 秒 → 開 `https://matthewyuwanghin.github.io/HTML/hk_dividen.html` 試吓，應該即刻跳去 `https://matthewyuyu.github.io/HTML/hk_dividen.html`
+
+> macOS 隱藏檔 `.nojekyll` 唔顯示嘅話：Finder 按 `⌘ + Shift + .` 就見到。漏咗都唔影響跳轉。
+
 ## 提醒
 
 - 舊帳號改名後，如果**你自己唔搶返**，任何人搶到都可以用你個舊名開站 → 建議盡快搶返（順便防釣魚）
