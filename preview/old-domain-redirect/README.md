@@ -51,6 +51,18 @@ GitHub 舊用戶名釋放之後，用**另一個 GitHub 帳號**註冊返 `matth
 每頁都係 `<script>location.replace("https://matthewyuyu.github.io" + location.pathname + …)</script>`
 ＋ `<noscript>` meta refresh fallback，所以連 query string / `#anchor` 都會保留。
 
+## 最省事：其實只需要上載 2 個檔案
+
+GitHub Pages 會用 repo root 嘅 `404.html` 去接任何唔存在嘅路徑。所以：
+
+- `index.html` → 接 `matthewyuwanghin.github.io/HTML/`
+- `404.html` → 接 `.../HTML/stockscope/`、`.../HTML/hk_dividen.html`、以及任何舊路徑
+
+兩者都會用 `location.pathname` 原封不動搬去新網域，所以**唔使逐頁上載都跳得**。
+（想穩陣／唔想見 404 閃一下，就照下面方法 0 上載埋另外 5 頁；已經準備好。）
+
+---
+
 ## 方法 0：網頁上載（最快，唔使裝 git、唔使開 terminal）
 
 1. 用新 GitHub 帳號（用戶名 = `matthewyuwanghin`）開 repo：**New repository** → Repository name 打 **`HTML`** → Public → Create
