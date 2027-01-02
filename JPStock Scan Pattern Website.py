@@ -1,14 +1,3 @@
-
-# --- 舊網域 → 新網域跳轉（見 repo root site_redirect.py）---
-import os as _os_r, sys as _sys_r
-_here_r = _os_r.path.dirname(_os_r.path.abspath(__file__))
-for _p_r in (_here_r, _os_r.path.dirname(_here_r)):
-    if _os_r.path.isfile(_os_r.path.join(_p_r, "site_redirect.py")):
-        _sys_r.path.insert(0, _p_r)
-        break
-from site_redirect import apply_redirect as _apply_redirect
-# --- end ---
-
 import os
 import time
 import webbrowser
@@ -2101,7 +2090,6 @@ def create_html_report(matches_data, total_scanned, min_patterns):
         min_patterns    = min_patterns,
     )
 
-    final_html = _apply_redirect(final_html, "pattern_scan_report_1.html")
     with open(html_output_file, 'w', encoding='utf-8') as f:
         f.write(final_html)
 
